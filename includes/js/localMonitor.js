@@ -30,6 +30,7 @@
 
         if (path) {
             var low = path.toLowerCase();
+            if (low.indexOf('stinjector') !== -1) return 'ST Injector';
             if (low.indexOf('ps4hen') !== -1) return 'PS4HEN';
             if (low.indexOf('nexhen') !== -1) return 'nexHEN';
             if (low.indexOf('goldhen') !== -1) {
@@ -40,6 +41,7 @@
             if (base) return base;
         }
         if (activePayloadLabel) return activePayloadLabel;
+        if (flavor === 'STInjector') return 'ST Injector';
         if (flavor === 'PS4HEN') return 'PS4HEN';
         if (flavor === 'nexHEN') return 'nexHEN';
         if (flavor === 'GoldHEN' || !flavor) {

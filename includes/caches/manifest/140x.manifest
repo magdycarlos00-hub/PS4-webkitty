@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# v10
+# v11
 # Generated on 2026-12-24
 
 CACHE:
@@ -11,6 +11,7 @@ CACHE:
 ../../../includes/assets/icons/favicon.ico
 ../../../includes/assets/icons/peeking-cat.svg
 ../../../includes/assets/icons/webkitty.svg
+../../../includes/assets/icons/stinjector.png
 ../../../includes/assets/icons/cat-face.svg
 ../../../includes/css/colors/default.css
 ../../../includes/css/colors/vibrant.css
@@ -75,6 +76,7 @@ CACHE:
 ../../../includes/payloads/HEN/goldhen_v2.4b19.3.bin
 ../../../includes/payloads/HEN/PS4HEN.bin
 ../../../includes/payloads/HEN/nexHEN-ps4.bin
+../../../includes/payloads/HEN/STInjector.bin
 ../../../includes/payloads/Linux/linux-1024mb.elf
 ../../../includes/payloads/Linux/linux-512mb.elf
 ../../../src/wobkot/ps4/impl.js

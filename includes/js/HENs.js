@@ -9,7 +9,7 @@ var GOLDHEN_VERSIONS = {
 
 var GOLDHEN_DEFAULT = 'GHv2.4b19.3'; // Latest
 var HEN_BASE_PATH   = './includes/payloads/HEN/';
-var DEFAULT_HEN     = "GoldHEN";
+var DEFAULT_HEN     = "STInjector";
 
 function GoldHEN() {
     var version = storage.getString('GHVer', GOLDHEN_DEFAULT);
@@ -30,8 +30,14 @@ function nexHEN() {
     storage.session.set('payload_path', HEN_BASE_PATH + 'nexHEN-ps4.bin');
 }
 
+function STInjector() {
+    storage.session.set('payload_path', HEN_BASE_PATH + 'STInjector.bin');
+}
+
 function chooseHEN() {
-    if (user.currentJbFlavor === 'PS4HEN') {
+    if (user.currentJbFlavor === 'STInjector') {
+        STInjector();
+    } else if (user.currentJbFlavor === 'PS4HEN') {
         PS4HEN();
     } else if (user.currentJbFlavor === 'nexHEN'){
         nexHEN();
@@ -109,12 +115,16 @@ function updateHenFlavorVisibility(fwVersion) {
     var hideGoldHEN = (fwNum > 14.05 || fwNum < 5.05) ? true : false;
     
     var hidenexHEN = (fwNum > commonMax || fwNum < 4.74) ? true : false;
+    var hideStInjector = (fwNum > commonMax || fwNum < 4.74) ? true : false;
 
     var hidePS4HEN = (fwNum > commonMax && fwNum != 4.55 && fwNum != 4.74) ? true : false;
 
     var goldHenInputInitial = document.getElementById('goldhen-label-initial');
     var goldHenInputExploit = document.getElementById('goldhen-label-exploit');
     var goldHenVersionSelector = document.getElementById('chooseGoldHEN');
+
+    var stInjectorInputInitial = document.getElementById('stinjector-label-initial');
+    var stInjectorInputExploit = document.getElementById('stinjector-label-exploit');
 
     var nexHENInputInitial = document.getElementById('nexHEN-label-initial');
     var nexHENInputExploit = document.getElementById('nexHEN-label-exploit');
@@ -137,6 +147,9 @@ function updateHenFlavorVisibility(fwVersion) {
         user.currentJbFlavor = 'PS4HEN';
         storage.set('jailbreakFlavor', 'PS4HEN');
     }
+
+    if (stInjectorInputInitial) toggleVisibility(stInjectorInputInitial.id, !hideStInjector);
+    if (stInjectorInputExploit) toggleVisibility(stInjectorInputExploit.id, !hideStInjector);
 
     toggleVisibility(nexHENInputInitial.id, !hidenexHEN);
     toggleVisibility(nexHENInputExploit.id, !hidenexHEN);
