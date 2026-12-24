@@ -42,12 +42,13 @@
         else
             document.dir = "ltr";
 
-        // Redirect PS4 HTTPS -> HTTP on the same host (only once per session to avoid loops)
+        // Redirect PS4 HTTPS -> HTTP on the same host (only when HTTP is actually supported; skip GitHub Pages which enforces HTTPS)
         var goToHttp = localStorage.getItem("dontHTTPS") != "1";
         var isThisPS4 = navigator.userAgent.indexOf("PlayStation 4") !== -1;
         var isLocalServer = /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(window.location.hostname);
+        var isGitHubPages = /\.github\.io$/i.test(window.location.hostname);
         var isCurrentHTTPS = window.location.protocol === 'https:';
-        if (isThisPS4 && goToHttp && !isLocalServer && isCurrentHTTPS && sessionStorage.getItem("wk_http_tried") !== "1") {
+        if (isThisPS4 && goToHttp && !isLocalServer && !isGitHubPages && isCurrentHTTPS && sessionStorage.getItem("wk_http_tried") !== "1") {
             if (confirm("You are currently using HTTPS, which prevents loading payloads through a local bin/elf loader servers, switch to http instead? (recommended)")) {
                 sessionStorage.setItem("wk_http_tried", "1");
                 window.abortLoading = true;
@@ -131,7 +132,7 @@
                 <p id="PS4FW" class="text-white/70 text-lg mt-4">-</p>
                 <p id="exploitChainLabel" class="text-white/70 text-lg mb-2">-</p>
                 <div id="wk-gh-badge" class="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-semibold" style="background:rgba(37,99,235,0.16);border:1px solid rgba(59,130,246,0.35);color:#93c5fd;margin-bottom:14px;">
-                    GoldHEN v2.4b19.3 Ready
+                    GoldHEN v2.4b19.3 Ready — Click GoldHEN to Start
                 </div>
             </div>
             <a class="hidden secondHostBtn bg-blue-600 hover:bg-blue-700 p-3 rounded font-semibold disabled:opacity-50 transition-colors text-white text-center"
@@ -146,19 +147,22 @@
                 <div class="flex flex-col sm:flex-row justify-center gap-4 sm:gap-8 rtl:gap-4 sm:rtl:gap-8">
                     <label
                         class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto mb-2 sm:mb-0"
-                        id="goldhen-label-initial">
+                        id="goldhen-label-initial"
+                        onclick="launchFlavorFromInitial('GoldHEN'); return false;">
                         <input type="radio" name="hen" value="GoldHEN" onchange="saveJbFlavor(this.name, this.value)"
                             class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
                         <span class="text-lg font-semibold text-white/90 select-none">GoldHEN</span>
                     </label>
                     <label id="PS4HEN-label-initial"
-                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto">
+                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto"
+                        onclick="launchFlavorFromInitial('PS4HEN'); return false;">
                         <input type="radio" name="hen" value="PS4HEN" onchange="saveJbFlavor(this.name, this.value)"
                             class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
                         <span class="text-lg font-semibold text-white/90 select-none">PS4HEN</span>
                     </label>
                     <label id="nexHEN-label-initial"
-                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto">
+                        class="flex items-center px-4 py-2 rounded-lg bg-gray-700/60 hover:bg-gray-700 transition-colors cursor-pointer shadow border-2 border-transparent focus-within:border-blue-500 w-full sm:w-auto"
+                        onclick="launchFlavorFromInitial('nexHEN'); return false;">
                         <input type="radio" name="hen" value="nexHEN" onchange="saveJbFlavor(this.name, this.value)"
                             class="accent-blue-500 w-5 h-5 ml-3 focus:ring-2 focus:ring-blue-400">
                         <span class="text-lg font-semibold text-white/90 select-none">nexHEN</span>

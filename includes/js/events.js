@@ -19,19 +19,37 @@ ui.mainContainer.addEventListener('scroll', function () {
 });
 
 // Jailbreak launch
-ui.exploitRunBtn.addEventListener('click', function () {
+function triggerJailbreakLaunch() {
     if (user.blockJailbreak) return;
+    if (!isPS4Console() && !devMode) return;
     user.blockJailbreak = true;
     chooseHEN();
     jailbreak();
+}
+
+function launchFlavorFromInitial(value) {
+    if (typeof saveJbFlavor === 'function') {
+        saveJbFlavor('hen', value);
+    }
+    var r = document.querySelector('input[name="hen"][value="' + value + '"]');
+    if (r) r.checked = true;
+    triggerJailbreakLaunch();
+}
+
+ui.exploitRunBtn.addEventListener('click', function () {
+    triggerJailbreakLaunch();
 });
 
-ui.psLogoContainer.addEventListener('click', function () {
-    if (user.blockJailbreak) return;
-    user.blockJailbreak = true;
-    chooseHEN();
-    jailbreak();
-});
+var psLogoBtn = document.getElementById('pslogo');
+if (psLogoBtn) {
+    psLogoBtn.addEventListener('click', function () {
+        triggerJailbreakLaunch();
+    });
+} else if (ui.psLogoContainer) {
+    ui.psLogoContainer.addEventListener('click', function () {
+        triggerJailbreakLaunch();
+    });
+}
 
 // Tab switching
 var TAB_SECTIONS = {

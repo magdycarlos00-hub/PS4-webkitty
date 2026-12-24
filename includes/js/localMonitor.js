@@ -8,7 +8,9 @@
     var lastProgress = 0;
     var isFailed = false;
     var isSuccess = false;
+    var needsReboot = false;
     var detailsVisible = false;
+    var lastConsoleLen = 0;
     var pageName = (window.location.pathname || '/').split('/').pop() || 'index.html';
     var isLocalHost = /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(window.location.hostname) || window.location.hostname === 'localhost';
     var isHttpsPage = window.location.protocol === 'https:';
@@ -55,13 +57,24 @@
     function levelFromColor(color, text) {
         var c = (color || '').toLowerCase();
         var t = (text || '').toLowerCase();
-        if (c.indexOf('red') !== -1 || c.indexOf('f87171') !== -1 || t.indexOf('fail') !== -1 || t.indexOf('threw') !== -1 || t.indexOf('error') !== -1 || t.indexOf('panic') !== -1) {
+        if (c.indexOf('red') !== -1 || c.indexOf('f87171') !== -1) {
             return 'error';
         }
-        if (c.indexOf('orange') !== -1 || c.indexOf('yellow') !== -1 || t.indexOf('warn') !== -1 || t.indexOf('retry') !== -1) {
+        // Only treat explicit fatal error lines as errors, never diagnostic counters like "fail=0" or "failed":[]
+        if (/^(?:stage-threw|step4d-failed|kpatch-threw|payload-threw|threw|auto-retry-giveup|reboot-required)\b/m.test(t) ||
+            t.indexOf('failed -- see log') !== -1 ||
+            t.indexOf('freed but not reclaimed') !== -1 ||
+            t.indexOf('reboot the console') !== -1 ||
+            t.indexOf('no offsets for this firmware') !== -1 ||
+            t.indexOf('no exploit for') !== -1 ||
+            t.indexOf('cold boot and retry') !== -1 ||
+            t.indexOf('cold boot) required') !== -1) {
+            return 'error';
+        }
+        if (c.indexOf('orange') !== -1 || c.indexOf('yellow') !== -1 || t.indexOf('auto-retry') !== -1) {
             return 'warn';
         }
-        if (c.indexOf('green') !== -1 || c.indexOf('4ade80') !== -1 || t.indexOf('success') !== -1 || t.indexOf('loaded') !== -1 || t.indexOf('done') !== -1) {
+        if (c.indexOf('green') !== -1 || c.indexOf('4ade80') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('payload-running') !== -1 || t.indexOf('jb-done') !== -1) {
             return 'ok';
         }
         return 'info';
@@ -174,6 +187,10 @@
         '<button id="wk-toggle-log" type="button">' + tr('Show technical details', 'عرض التفاصيل التقنية') + '</button>';
 
     function setLoadingProgress(pct, stageText, subText, mode) {
+        // Lock terminal state so subsequent log updates never flip X <-> spinner
+        if (isSuccess && mode !== 'ok') return;
+        if (isFailed && mode !== 'fail') return;
+
         var fill = document.getElementById('wk-prog-fill');
         var pctEl = document.getElementById('wk-prog-pct');
         var stageEl = document.getElementById('wk-prog-stage');
@@ -182,14 +199,15 @@
         var ringBox = document.getElementById('wk-ring-box');
         var ringCenter = document.getElementById('wk-ring-center');
         var actions = document.getElementById('wk-loader-actions');
+        var btnRetry = document.getElementById('wk-btn-retry');
 
-        if (!isFailed && !isSuccess && pct > lastProgress) {
-            lastProgress = pct;
-        } else if (mode === 'ok') {
+        if (mode === 'ok') {
             lastProgress = 100;
             isSuccess = true;
         } else if (mode === 'fail') {
             isFailed = true;
+        } else if (pct > lastProgress) {
+            lastProgress = pct;
         }
 
         var shownPct = (mode === 'ok') ? 100 : (mode === 'fail' ? lastProgress : Math.max(lastProgress, pct));
@@ -205,11 +223,15 @@
             if (titleEl) titleEl.textContent = tr('Jailbreak Activated!', 'تم التفعيل بنجاح!');
             if (ringBox) ringBox.className = 'wk-ring-box ok';
             if (ringCenter) ringCenter.innerHTML = svgCheck;
+            if (btnRetry) btnRetry.style.display = 'none';
             if (actions) actions.className = 'visible';
         } else if (mode === 'fail') {
-            if (titleEl) titleEl.textContent = tr('Activation Failed', 'تعذر التفعيل');
+            if (titleEl) titleEl.textContent = needsReboot
+                ? tr('Restart PS4 Required', 'اعمل Restart للبلايستيشن')
+                : tr('Activation Failed', 'تعذر التفعيل');
             if (ringBox) ringBox.className = 'wk-ring-box fail';
             if (ringCenter) ringCenter.innerHTML = svgFail;
+            if (btnRetry) btnRetry.style.display = needsReboot ? 'none' : '';
             if (actions) actions.className = 'visible';
         } else {
             if (titleEl) titleEl.textContent = tr('Activating Jailbreak...', 'جاري تفعيل الجيلبريك...');
@@ -218,24 +240,37 @@
     }
 
     function updateStageFromText(raw, level) {
-        if (!raw) return;
+        if (!raw || isSuccess || isFailed) return;
         var t = String(raw).toLowerCase();
 
-        if (t.indexOf('already jailbroken') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('triggered!') !== -1) {
-            setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN is active and ready!', 'GoldHEN شغّال وجاهز!'), 'ok');
+        if (t.indexOf('already jailbroken') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('triggered!') !== -1 || t.indexOf('jb-done') !== -1 || t.indexOf('payload-running') !== -1 || t.indexOf('all done') !== -1) {
+            setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN active! Press the PS button to go Home.', 'GoldHEN شغّال! اضغط زرار PS للرجوع للشاشة الرئيسية.'), 'ok');
             return;
         }
-        if (level === 'error' || t.indexOf('proof-fail') !== -1 || t.indexOf('threw') !== -1 || t.indexOf('panic') !== -1 || t.indexOf('no offsets') !== -1 || t.indexOf('no exploit') !== -1) {
+        if (t.indexOf('reboot') !== -1 || t.indexOf('cold boot') !== -1 || t.indexOf('freed but not reclaimed') !== -1 || t.indexOf('already ran') !== -1) {
+            needsReboot = true;
+            setLoadingProgress(lastProgress || 40, tr('Restart Required', 'محتاج ريستارت'), tr('Turn off/Restart your PS4 completely and try again.', 'اعمل Restart كامل للبلايستيشن وجرّب من الأول.'), 'fail');
+            return;
+        }
+        if (level === 'error' ||
+            t.indexOf('no offsets for') !== -1 ||
+            t.indexOf('no exploit for') !== -1 ||
+            t.indexOf('failed -- see log') !== -1 ||
+            t.indexOf('stage threw') !== -1 ||
+            t.indexOf('auto-retry-giveup') !== -1 ||
+            t.indexOf('gadget bytes did not match') !== -1 ||
+            t.indexOf('pivot failed') !== -1 ||
+            t.indexOf('a base looks wrong') !== -1) {
             setLoadingProgress(lastProgress || 35, tr('Stopped', 'توقف'), tr('Please retry or restart your PS4 and try again.', 'أعد المحاولة أو اعمل Restart للبلايستيشن وجرّب تاني.'), 'fail');
             return;
         }
-        if (t.indexOf('goldhen') !== -1 || t.indexOf('injecting') !== -1 || t.indexOf('payload') !== -1 || t.indexOf('h4.go') !== -1 || t.indexOf('launch') !== -1) {
+        if (t.indexOf('step 2/') !== -1 || t.indexOf('h4.go') !== -1 || t.indexOf('launch') !== -1 || t.indexOf('map rwx') !== -1 || t.indexOf('byte read-back') !== -1 || t.indexOf('injecting') !== -1 || t.indexOf('stage 10:') !== -1) {
             setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading GoldHEN v2.4b19.3...', 'جاري تشغيل GoldHEN v2.4b19.3...'));
-        } else if (t.indexOf('kernel') !== -1 || t.indexOf('proof-ok') !== -1 || t.indexOf('kexploit') !== -1 || t.indexOf('patch') !== -1) {
-            setLoadingProgress(74, tr('Step 3/4', 'الخطوة 3/4'), tr('Applying system patches...', 'جاري تجهيز النظام...'));
-        } else if (t.indexOf('primitive') !== -1 || t.indexOf('stage') !== -1 || t.indexOf('userland') !== -1) {
-            setLoadingProgress(50, tr('Step 2/4', 'الخطوة 2/4'), tr('Initializing browser memory...', 'جاري تهيئة ذاكرة المتصفح...'));
-        } else if (t.indexOf('loading') !== -1 || t.indexOf('slopkit') !== -1 || t.indexOf('psfree') !== -1 || t.indexOf('relapse') !== -1 || t.indexOf('cssfontface') !== -1) {
+        } else if (t.indexOf('step 1/') !== -1 || t.indexOf('stage 4:') !== -1 || t.indexOf('stage 5:') !== -1 || t.indexOf('stage 6:') !== -1 || t.indexOf('stage 7:') !== -1 || t.indexOf('stage 8:') !== -1 || t.indexOf('stage 9:') !== -1 || t.indexOf('repairing') !== -1 || t.indexOf('kernel patches') !== -1 || t.indexOf('kernel chain') !== -1) {
+            setLoadingProgress(76, tr('Step 3/4', 'الخطوة 3/4'), tr('Applying system patches...', 'جاري تجهيز النظام...'));
+        } else if (t.indexOf('racing') !== -1 || t.indexOf('leaking kernel') !== -1 || t.indexOf('stage 3:') !== -1 || t.indexOf('setting up the aio') !== -1 || t.indexOf('wiring the worker') !== -1 || t.indexOf('running the afunix') !== -1) {
+            setLoadingProgress(52, tr('Step 2/4', 'الخطوة 2/4'), tr('Preparing kernel stage...', 'جاري تهيئة المرحلة التانية...'));
+        } else if (t.indexOf('running the primitive') !== -1 || t.indexOf('scanning libkernel') !== -1 || t.indexOf('loading slopkit') !== -1 || t.indexOf('loading raw-game') !== -1 || t.indexOf('loading psfree') !== -1) {
             setLoadingProgress(25, tr('Step 1/4', 'الخطوة 1/4'), tr('Starting exploit...', 'جاري تشغيل الثغرة...'));
         }
     }
@@ -243,7 +278,18 @@
     function activateLoaderUI() {
         isFailed = false;
         isSuccess = false;
+        needsReboot = false;
         lastProgress = 10;
+        lastConsoleLen = 0;
+
+        var henSel = document.getElementById('henSelection');
+        if (henSel) henSel.style.display = 'none';
+
+        var actions = document.getElementById('wk-loader-actions');
+        if (actions) actions.className = '';
+        var btnRetry = document.getElementById('wk-btn-retry');
+        if (btnRetry) btnRetry.style.display = '';
+
         var wrap = document.getElementById('wk-loader-wrap');
         if (wrap) wrap.className = 'active';
         var btnR = document.getElementById('wk-btn-retry');
@@ -253,6 +299,13 @@
         if (btnH) btnH.textContent = tr('Back', 'رجوع');
         if (btnT) btnT.textContent = detailsVisible ? tr('Hide technical details', 'إخفاء التفاصيل التقنية') : tr('Show technical details', 'عرض التفاصيل التقنية');
         setLoadingProgress(12, tr('Step 1/4', 'الخطوة 1/4'), tr('Starting exploit...', 'جاري تشغيل الثغرة...'));
+
+        try {
+            var panel = document.getElementById('exploit-status-panel');
+            if (panel && typeof panel.scrollIntoView === 'function') {
+                panel.scrollIntoView({ block: 'start' });
+            }
+        } catch (e) { }
     }
 
     function mountUI() {
@@ -428,14 +481,14 @@
             window.jailbreakSuccess = wrappedSucc;
         }
 
-        // Watch #state text changes (e.g. 14.04 jb.js updates #state directly without calling window.log)
+        // Watch #state text changes (e.g. 14.04 chain_afunix updates #state directly without calling window.log)
         var stateEl = document.getElementById('state');
         if (stateEl && typeof MutationObserver !== 'undefined' && !stateEl.__wkObserved) {
             stateEl.__wkObserved = true;
             var obs = new MutationObserver(function () {
                 var txt = stateEl.textContent || '';
                 var cls = stateEl.className || '';
-                var lvl = cls.indexOf('bad') !== -1 ? 'error' : (cls.indexOf('warn') !== -1 ? 'info' : 'info');
+                var lvl = cls.indexOf('bad') !== -1 ? 'error' : (cls.indexOf('ok') !== -1 ? 'ok' : 'info');
                 updateStageFromText(txt, lvl);
                 sendToServer(lvl, 'state', txt);
             });
@@ -445,16 +498,22 @@
         var consoleEl = document.getElementById('console');
         if (consoleEl && typeof MutationObserver !== 'undefined' && !consoleEl.__wkObserved) {
             consoleEl.__wkObserved = true;
-            var lastLen = 0;
             var cObs = new MutationObserver(function () {
                 var txt = consoleEl.textContent || '';
-                if (txt.length > lastLen) {
-                    var delta = txt.slice(lastLen).trim();
-                    lastLen = txt.length;
+                if (txt.length < lastConsoleLen) {
+                    lastConsoleLen = 0;
+                }
+                if (txt.length > lastConsoleLen) {
+                    var delta = txt.slice(lastConsoleLen).trim();
+                    lastConsoleLen = txt.length;
                     if (delta) {
-                        updateStageFromText(delta, levelFromColor('', delta));
+                        var linesDelta = delta.split('\n');
+                        for (var i = 0; i < linesDelta.length; i++) {
+                            var line = linesDelta[i].trim();
+                            if (!line) continue;
+                            updateStageFromText(line, levelFromColor('', line));
+                        }
                         if (isLocalHost) {
-                            var linesDelta = delta.split('\n');
                             sendToServer(levelFromColor('', delta), 'console', linesDelta[linesDelta.length - 1]);
                         }
                     }

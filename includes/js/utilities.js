@@ -113,7 +113,10 @@ function jailbreakSuccess(statusMessage) {
 
     updateJbStats(0, 1);
 
-    if (getReloadAfterJbValue() && !isBinLoader) {
+    // On 14.04 (SLOPKIT_BLACKPOOL), chain_afunix intentionally keeps the page parked
+    // so worker/expm1 state does not unwind while GoldHEN settles.
+    var isBlackpool1404 = (typeof user !== 'undefined' && typeof EXPLOIT_CHAINS !== 'undefined' && user.exploitChain === EXPLOIT_CHAINS.SLOPKIT_BLACKPOOL);
+    if (getReloadAfterJbValue() && !isBinLoader && !isBlackpool1404) {
         setTimeout(function () { window.location.href = mainPage; }, 5000);
     }
 
