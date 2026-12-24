@@ -1,0 +1,8 @@
+src/kpatch/*.bin
+src/kpatch/*.elf
+src/kpatch/*.o
+node_modules/
+webkitty_log.txt
+serve_local.py
+Start_WebKitty_Local.bat
+status.html

@@ -1,0 +1,481 @@
+// localMonitor.js - Clean Loading UI, PS4 JB status indicator, and optional PC LAN logging (ES5-safe)
+(function () {
+    if (window.__wkLocalMonitorInstalled) return;
+    window.__wkLocalMonitorInstalled = true;
+
+    var logs = [];
+    var maxLogs = 350;
+    var lastProgress = 0;
+    var isFailed = false;
+    var isSuccess = false;
+    var detailsVisible = false;
+    var pageName = (window.location.pathname || '/').split('/').pop() || 'index.html';
+    var isLocalHost = /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(window.location.hostname) || window.location.hostname === 'localhost';
+    var isHttpsPage = window.location.protocol === 'https:';
+
+    function isAr() {
+        try { return (localStorage.getItem('language') || '') === 'ar'; } catch (e) { return false; }
+    }
+
+    function tr(en, ar) {
+        return isAr() ? ar : en;
+    }
+
+    function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+    function nowTime() {
+        var d = new Date();
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    function detectFw() {
+        try {
+            if (typeof getPs4FwVersion === 'function') return String(getPs4FwVersion());
+        } catch (e) { }
+        var m = navigator.userAgent.match(/PlayStation 4\/([0-9.]+)/i);
+        return m ? m[1] : 'PC';
+    }
+
+    function sendToServer(level, source, message) {
+        if (!isLocalHost) return;
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/log', true);
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.timeout = 2000;
+            xhr.send(JSON.stringify({
+                level: level,
+                source: source,
+                message: message,
+                page: pageName,
+                fw: detectFw()
+            }));
+        } catch (e) { }
+    }
+
+    function levelFromColor(color, text) {
+        var c = (color || '').toLowerCase();
+        var t = (text || '').toLowerCase();
+        if (c.indexOf('red') !== -1 || c.indexOf('f87171') !== -1 || t.indexOf('fail') !== -1 || t.indexOf('threw') !== -1 || t.indexOf('error') !== -1 || t.indexOf('panic') !== -1) {
+            return 'error';
+        }
+        if (c.indexOf('orange') !== -1 || c.indexOf('yellow') !== -1 || t.indexOf('warn') !== -1 || t.indexOf('retry') !== -1) {
+            return 'warn';
+        }
+        if (c.indexOf('green') !== -1 || c.indexOf('4ade80') !== -1 || t.indexOf('success') !== -1 || t.indexOf('loaded') !== -1 || t.indexOf('done') !== -1) {
+            return 'ok';
+        }
+        return 'info';
+    }
+
+    function recordLog(level, source, message) {
+        var text = String(message == null ? '' : message).replace(/\s+$/, '');
+        if (!text) return;
+        var entry = { time: nowTime(), level: level || 'info', source: source || 'wk', message: text };
+        logs.push(entry);
+        if (logs.length > maxLogs) logs.shift();
+        sendToServer(entry.level, entry.source, entry.message);
+        updateStageFromText(text, level);
+    }
+
+    // ---- Styles (PS4 WebKit friendly CSS3) ----
+    var style = document.createElement('style');
+    style.textContent = [
+        'body{background:radial-gradient(circle at 50% 18%,#111e3d 0%,#080d1a 55%,#050811 100%) !important;}',
+        '#initial-screen{background:transparent !important;}',
+        '#exploit-main-screen{background:transparent !important;}',
+        '#ps-logo-container{box-shadow:0 0 40px rgba(37,99,235,0.22),inset 0 0 24px rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.28);}',
+        '#ps-logo-container:hover{box-shadow:0 0 55px rgba(59,130,246,0.42),inset 0 0 28px rgba(59,130,246,0.2);border-color:rgba(96,165,250,0.55);}',
+        '#choosejb-initial,#exploit-status-panel,#payloadsSection{background:rgba(15,23,42,0.78) !important;border:1px solid rgba(51,65,85,0.65);box-shadow:0 16px 40px rgba(0,0,0,0.45);border-radius:16px !important;}',
+        '#wk-mon-bar{position:fixed;top:16px;right:16px;z-index:99990;display:flex;align-items:center;gap:8px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;direction:ltr;}',
+        '.wk-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid rgba(51,65,85,0.85);background:rgba(15,23,42,0.88);color:#e2e8f0;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);transition:background .2s,border-color .2s;}',
+        '.wk-pill:hover{background:#1e293b;}',
+        '.wk-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#94a3b8;}',
+        '.wk-pill.wk-ok{border-color:#166534;background:rgba(5,46,22,0.92);color:#86efac;}',
+        '.wk-pill.wk-ok .wk-dot{background:#22c55e;box-shadow:0 0 8px #22c55e;}',
+        '.wk-pill.wk-no{border-color:rgba(59,130,246,0.4);background:rgba(15,23,42,0.9);color:#cbd5e1;}',
+        '.wk-pill.wk-no .wk-dot{background:#3b82f6;}',
+        '.wk-pill.wk-err{border-color:#7f1d1d;background:rgba(69,10,10,0.92);color:#fca5a5;}',
+        '.wk-pill.wk-err .wk-dot{background:#ef4444;}',
+
+        /* Clean Loading Card inside Exploit Panel */
+        '#wk-loader-wrap{display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px 22px;margin:8px auto;width:100%;max-width:520px;flex:1 1 auto;}',
+        '#wk-loader-wrap.active{display:flex;}',
+        '.wk-ring-box{position:relative;width:104px;height:104px;margin-bottom:22px;display:flex;align-items:center;justify-content:center;}',
+        '.wk-ring-outer{position:absolute;inset:0;border-radius:50%;border:4px solid rgba(59,130,246,0.16);border-top-color:#3b82f6;border-right-color:#60a5fa;-webkit-animation:wkSpin 1.05s linear infinite;animation:wkSpin 1.05s linear infinite;}',
+        '.wk-ring-inner{position:absolute;inset:12px;border-radius:50%;border:3px solid rgba(56,189,248,0.12);border-bottom-color:#38bdf8;-webkit-animation:wkSpinRev 1.5s linear infinite;animation:wkSpinRev 1.5s linear infinite;}',
+        '.wk-ring-box.ok .wk-ring-outer,.wk-ring-box.ok .wk-ring-inner{border-color:#22c55e;-webkit-animation:none;animation:none;box-shadow:0 0 28px rgba(34,197,94,0.35);}',
+        '.wk-ring-box.fail .wk-ring-outer,.wk-ring-box.fail .wk-ring-inner{border-color:#ef4444;-webkit-animation:none;animation:none;box-shadow:0 0 28px rgba(239,68,68,0.35);}',
+        '.wk-ring-center{width:46px;height:46px;display:flex;align-items:center;justify-content:center;color:#60a5fa;}',
+        '.wk-ring-box.ok .wk-ring-center{color:#4ade80;}',
+        '.wk-ring-box.fail .wk-ring-center{color:#f87171;}',
+        '@-webkit-keyframes wkSpin{from{-webkit-transform:rotate(0deg)}to{-webkit-transform:rotate(360deg)}}',
+        '@keyframes wkSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}',
+        '@-webkit-keyframes wkSpinRev{from{-webkit-transform:rotate(360deg)}to{-webkit-transform:rotate(0deg)}}',
+        '@keyframes wkSpinRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}',
+        '#wk-load-title{font-size:22px;font-weight:800;color:#f8fafc;margin-bottom:8px;letter-spacing:-0.01em;}',
+        '#wk-load-sub{font-size:14px;color:#94a3b8;margin-bottom:20px;min-height:22px;}',
+        '.wk-prog-track{width:100%;height:8px;border-radius:999px;background:rgba(30,41,59,0.9);overflow:hidden;border:1px solid rgba(51,65,85,0.6);}',
+        '#wk-prog-fill{height:100%;width:10%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#38bdf8);transition:width .35s ease,background .35s ease;}',
+        '#wk-prog-fill.ok{background:linear-gradient(90deg,#16a34a,#4ade80);}',
+        '#wk-prog-fill.fail{background:linear-gradient(90deg,#dc2626,#f87171);}',
+        '#wk-prog-meta{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:#64748b;font-weight:600;}',
+        '#wk-loader-actions{display:none;gap:10px;margin-top:20px;flex-wrap:wrap;justify-content:center;}',
+        '#wk-loader-actions.visible{display:flex;}',
+        '.wk-act-btn{padding:9px 18px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#f1f5f9;font-size:13px;font-weight:700;cursor:pointer;}',
+        '.wk-act-btn.primary{background:#2563eb;border-color:#3b82f6;color:#fff;}',
+        '.wk-act-btn:hover{opacity:0.92;}',
+        '#wk-toggle-log{margin-top:16px;background:transparent;border:none;color:#64748b;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px 8px;}',
+        '#wk-toggle-log:hover{color:#94a3b8;}',
+        'body.wk-hide-raw #DebugConsole{display:none !important;}',
+        'body.wk-hide-raw #state{display:none !important;}',
+        'body.wk-hide-raw #successRate{display:none !important;}'
+    ].join('');
+    document.head.appendChild(style);
+
+    // Default to clean mode (hide raw technical console)
+    if (document.body) {
+        document.body.classList.add('wk-hide-raw');
+    }
+
+    var bar = document.createElement('div');
+    bar.id = 'wk-mon-bar';
+    bar.innerHTML =
+        '<button id="wk-status-pill" class="wk-pill wk-no" type="button" title="Check PS4 Jailbreak Status">' +
+        '  <span class="wk-dot"></span><span id="wk-status-label">JB: Checking...</span>' +
+        '</button>';
+
+    var svgPs =
+        '<svg width="34" height="34" viewBox="0 0 32 32" fill="currentColor">' +
+        '<path d="M12.03 3v24.24l5.59 1.76V8.62c0-.92 0-1.59.64-1.34.88.25.96 1.17.96 2.09v8.14c3.27 1.68 5.83 0 5.83-4.36 0-4.45-1.52-6.46-5.91-8.05C16.82 4.26 14.42 3.5 12.03 3zm-1.1 17.78L3.49 23.45c-.96.34-1.92.84-2.8 1.51-1.2.84-.98 2.28 1.75 3.18 2.73.9 5.91 1.09 8.7.59v-2.85l-2.71.92c-1.04.34-2.08.42-3.12.17-.8-.25-.64-.76.32-1.18l5.52-2.01v-3z"/>' +
+        '</svg>';
+    var svgCheck =
+        '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+        '<polyline points="20 6 9 17 4 12"></polyline></svg>';
+    var svgFail =
+        '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+
+    var loaderWrap = document.createElement('div');
+    loaderWrap.id = 'wk-loader-wrap';
+    loaderWrap.innerHTML =
+        '<div id="wk-ring-box" class="wk-ring-box">' +
+        '  <div class="wk-ring-outer"></div>' +
+        '  <div class="wk-ring-inner"></div>' +
+        '  <div id="wk-ring-center" class="wk-ring-center">' + svgPs + '</div>' +
+        '</div>' +
+        '<div id="wk-load-title">' + tr('Activating Jailbreak...', 'جاري تفعيل الجيلبريك...') + '</div>' +
+        '<div id="wk-load-sub">' + tr('Please wait, preparing GoldHEN v2.4b19.3...', 'برجاء الانتظار، جاري التجهيز...') + '</div>' +
+        '<div class="wk-prog-track"><div id="wk-prog-fill"></div></div>' +
+        '<div id="wk-prog-meta"><span id="wk-prog-stage">' + tr('Initializing', 'البداية') + '</span><span id="wk-prog-pct">10%</span></div>' +
+        '<div id="wk-loader-actions">' +
+        '  <button id="wk-btn-retry" class="wk-act-btn primary" type="button">' + tr('Try Again', 'حاول مرة تانية') + '</button>' +
+        '  <button id="wk-btn-home" class="wk-act-btn" type="button">' + tr('Back', 'رجوع') + '</button>' +
+        '</div>' +
+        '<button id="wk-toggle-log" type="button">' + tr('Show technical details', 'عرض التفاصيل التقنية') + '</button>';
+
+    function setLoadingProgress(pct, stageText, subText, mode) {
+        var fill = document.getElementById('wk-prog-fill');
+        var pctEl = document.getElementById('wk-prog-pct');
+        var stageEl = document.getElementById('wk-prog-stage');
+        var subEl = document.getElementById('wk-load-sub');
+        var titleEl = document.getElementById('wk-load-title');
+        var ringBox = document.getElementById('wk-ring-box');
+        var ringCenter = document.getElementById('wk-ring-center');
+        var actions = document.getElementById('wk-loader-actions');
+
+        if (!isFailed && !isSuccess && pct > lastProgress) {
+            lastProgress = pct;
+        } else if (mode === 'ok') {
+            lastProgress = 100;
+            isSuccess = true;
+        } else if (mode === 'fail') {
+            isFailed = true;
+        }
+
+        var shownPct = (mode === 'ok') ? 100 : (mode === 'fail' ? lastProgress : Math.max(lastProgress, pct));
+        if (fill) {
+            fill.style.width = shownPct + '%';
+            fill.className = mode === 'ok' ? 'ok' : (mode === 'fail' ? 'fail' : '');
+        }
+        if (pctEl) pctEl.textContent = shownPct + '%';
+        if (stageEl && stageText) stageEl.textContent = stageText;
+        if (subEl && subText) subEl.textContent = subText;
+
+        if (mode === 'ok') {
+            if (titleEl) titleEl.textContent = tr('Jailbreak Activated!', 'تم التفعيل بنجاح!');
+            if (ringBox) ringBox.className = 'wk-ring-box ok';
+            if (ringCenter) ringCenter.innerHTML = svgCheck;
+            if (actions) actions.className = 'visible';
+        } else if (mode === 'fail') {
+            if (titleEl) titleEl.textContent = tr('Activation Failed', 'تعذر التفعيل');
+            if (ringBox) ringBox.className = 'wk-ring-box fail';
+            if (ringCenter) ringCenter.innerHTML = svgFail;
+            if (actions) actions.className = 'visible';
+        } else {
+            if (titleEl) titleEl.textContent = tr('Activating Jailbreak...', 'جاري تفعيل الجيلبريك...');
+            if (ringBox) ringBox.className = 'wk-ring-box';
+        }
+    }
+
+    function updateStageFromText(raw, level) {
+        if (!raw) return;
+        var t = String(raw).toLowerCase();
+
+        if (t.indexOf('already jailbroken') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('triggered!') !== -1) {
+            setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN is active and ready!', 'GoldHEN شغّال وجاهز!'), 'ok');
+            return;
+        }
+        if (level === 'error' || t.indexOf('proof-fail') !== -1 || t.indexOf('threw') !== -1 || t.indexOf('panic') !== -1 || t.indexOf('no offsets') !== -1 || t.indexOf('no exploit') !== -1) {
+            setLoadingProgress(lastProgress || 35, tr('Stopped', 'توقف'), tr('Please retry or restart your PS4 and try again.', 'أعد المحاولة أو اعمل Restart للبلايستيشن وجرّب تاني.'), 'fail');
+            return;
+        }
+        if (t.indexOf('goldhen') !== -1 || t.indexOf('injecting') !== -1 || t.indexOf('payload') !== -1 || t.indexOf('h4.go') !== -1 || t.indexOf('launch') !== -1) {
+            setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading GoldHEN v2.4b19.3...', 'جاري تشغيل GoldHEN v2.4b19.3...'));
+        } else if (t.indexOf('kernel') !== -1 || t.indexOf('proof-ok') !== -1 || t.indexOf('kexploit') !== -1 || t.indexOf('patch') !== -1) {
+            setLoadingProgress(74, tr('Step 3/4', 'الخطوة 3/4'), tr('Applying system patches...', 'جاري تجهيز النظام...'));
+        } else if (t.indexOf('primitive') !== -1 || t.indexOf('stage') !== -1 || t.indexOf('userland') !== -1) {
+            setLoadingProgress(50, tr('Step 2/4', 'الخطوة 2/4'), tr('Initializing browser memory...', 'جاري تهيئة ذاكرة المتصفح...'));
+        } else if (t.indexOf('loading') !== -1 || t.indexOf('slopkit') !== -1 || t.indexOf('psfree') !== -1 || t.indexOf('relapse') !== -1 || t.indexOf('cssfontface') !== -1) {
+            setLoadingProgress(25, tr('Step 1/4', 'الخطوة 1/4'), tr('Starting exploit...', 'جاري تشغيل الثغرة...'));
+        }
+    }
+
+    function activateLoaderUI() {
+        isFailed = false;
+        isSuccess = false;
+        lastProgress = 10;
+        var wrap = document.getElementById('wk-loader-wrap');
+        if (wrap) wrap.className = 'active';
+        var btnR = document.getElementById('wk-btn-retry');
+        var btnH = document.getElementById('wk-btn-home');
+        var btnT = document.getElementById('wk-toggle-log');
+        if (btnR) btnR.textContent = tr('Try Again', 'حاول مرة تانية');
+        if (btnH) btnH.textContent = tr('Back', 'رجوع');
+        if (btnT) btnT.textContent = detailsVisible ? tr('Hide technical details', 'إخفاء التفاصيل التقنية') : tr('Show technical details', 'عرض التفاصيل التقنية');
+        setLoadingProgress(12, tr('Step 1/4', 'الخطوة 1/4'), tr('Starting exploit...', 'جاري تشغيل الثغرة...'));
+    }
+
+    function mountUI() {
+        if (!document.body) return;
+        document.body.classList.add('wk-hide-raw');
+
+        if (!document.getElementById('wk-mon-bar')) {
+            document.body.appendChild(bar);
+        }
+
+        // Mount Loading card inside exploit-status-panel (index.html) or body (exploit.html)
+        var hostPanel = document.getElementById('exploit-status-panel');
+        var debugBox = document.getElementById('DebugConsole');
+        if (hostPanel && !document.getElementById('wk-loader-wrap')) {
+            if (debugBox && debugBox.parentNode === hostPanel) {
+                hostPanel.insertBefore(loaderWrap, debugBox);
+            } else {
+                hostPanel.appendChild(loaderWrap);
+            }
+            // Show loader immediately if this is exploit.html or if cleanUp already hid initialScreen
+            var initScr = document.getElementById('initial-screen');
+            if (!initScr || initScr.classList.contains('hidden')) {
+                loaderWrap.className = 'active';
+            }
+        } else if (!hostPanel && !document.getElementById('wk-loader-wrap')) {
+            // barebone exploit.html
+            var con = document.getElementById('console');
+            if (con) con.style.display = 'none';
+            document.body.insertBefore(loaderWrap, document.body.firstChild);
+            loaderWrap.className = 'active';
+        }
+
+        var statusPill = document.getElementById('wk-status-pill');
+        if (statusPill) {
+            statusPill.onclick = function () { checkJailbreakStatus(true); };
+        }
+
+        var btnRetry = document.getElementById('wk-btn-retry');
+        if (btnRetry) btnRetry.onclick = function () { window.location.reload(); };
+
+        var btnHome = document.getElementById('wk-btn-home');
+        if (btnHome) btnHome.onclick = function () { window.location.href = (typeof mainPage !== 'undefined') ? mainPage : './'; };
+
+        var btnToggle = document.getElementById('wk-toggle-log');
+        if (btnToggle) {
+            btnToggle.onclick = function () {
+                detailsVisible = !detailsVisible;
+                if (detailsVisible) {
+                    document.body.classList.remove('wk-hide-raw');
+                    var con = document.getElementById('console');
+                    if (con) con.style.display = '';
+                    btnToggle.textContent = tr('Hide technical details', 'إخفاء التفاصيل التقنية');
+                } else {
+                    document.body.classList.add('wk-hide-raw');
+                    if (!hostPanel) {
+                        var con2 = document.getElementById('console');
+                        if (con2) con2.style.display = 'none';
+                    }
+                    btnToggle.textContent = tr('Show technical details', 'عرض التفاصيل التقنية');
+                }
+            };
+        }
+    }
+
+    function applyStatusUI(data) {
+        var pill = document.getElementById('wk-status-pill');
+        var lbl = document.getElementById('wk-status-label');
+        if (!pill || !lbl) return;
+
+        if (data.jailbroken) {
+            pill.className = 'wk-pill wk-ok';
+            lbl.textContent = data.goldhen ? tr('JB: Active (GoldHEN)', 'التفعيل: شغّال') : tr('JB: Active', 'التفعيل: شغّال');
+        } else {
+            pill.className = 'wk-pill wk-no';
+            lbl.textContent = tr('JB: Not Active', 'التفعيل: غير مفعّل');
+        }
+    }
+
+    function directPs4Check(manual) {
+        // Avoid mixed-content block if user is on HTTPS non-PS4 desktop browser
+        var onPs4 = navigator.userAgent.indexOf('PlayStation 4') !== -1;
+        if (isHttpsPage && !onPs4) {
+            var pill = document.getElementById('wk-status-pill');
+            var lbl = document.getElementById('wk-status-label');
+            if (pill && lbl) {
+                pill.className = 'wk-pill wk-no';
+                lbl.textContent = 'WebKitty • GoldHEN v2.4b19.3';
+            }
+            return;
+        }
+
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'http://127.0.0.1:9090/status', true);
+        xhr.timeout = 1500;
+        xhr.onload = function () {
+            var ok = (xhr.responseText || '').toLowerCase().indexOf('ready') !== -1 || xhr.status === 200;
+            applyStatusUI({ jailbroken: ok, goldhen: ok });
+            if (manual) recordLog(ok ? 'ok' : 'info', 'status', 'PS4 BinLoader :9090 -> ' + (ok ? 'ACTIVE' : 'OFF'));
+        };
+        xhr.onerror = xhr.ontimeout = function () {
+            applyStatusUI({ jailbroken: false, goldhen: false });
+        };
+        try { xhr.send(); } catch (e) { }
+    }
+
+    function checkJailbreakStatus(manual) {
+        var lbl = document.getElementById('wk-status-label');
+        if (lbl) lbl.textContent = tr('JB: Checking...', 'جاري الفحص...');
+
+        if (!isLocalHost) {
+            directPs4Check(manual);
+            return;
+        }
+
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/api/ps4-status?_=' + Date.now(), true);
+        xhr.timeout = 3000;
+        xhr.onload = function () {
+            if (xhr.status === 200) {
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    applyStatusUI(data);
+                    return;
+                } catch (e) { }
+            }
+            directPs4Check(manual);
+        };
+        xhr.onerror = xhr.ontimeout = function () { directPs4Check(manual); };
+        try { xhr.send(); } catch (e) { directPs4Check(manual); }
+    }
+
+    function installHooks() {
+        if (typeof window.cleanUp === 'function' && !window.cleanUp.__wkWrapped) {
+            var origCleanUp = window.cleanUp;
+            var wrappedCleanUp = function () {
+                var res = origCleanUp.apply(this, arguments);
+                activateLoaderUI();
+                return res;
+            };
+            wrappedCleanUp.__wkWrapped = true;
+            window.cleanUp = wrappedCleanUp;
+        }
+
+        if (typeof window.log === 'function' && !window.log.__wkWrapped) {
+            var origLog = window.log;
+            var wrappedLog = function (message, color, consoleEl) {
+                recordLog(levelFromColor(color, String(message)), 'exploit', String(message));
+                return origLog.apply(this, arguments);
+            };
+            wrappedLog.__wkWrapped = true;
+            window.log = wrappedLog;
+        }
+
+        if (typeof window.reportGlobalError === 'function' && !window.reportGlobalError.__wkWrapped) {
+            var origErr = window.reportGlobalError;
+            var wrappedErr = function (title, details) {
+                recordLog('error', 'global', String(title) + ' — ' + String(details));
+                return origErr.apply(this, arguments);
+            };
+            wrappedErr.__wkWrapped = true;
+            window.reportGlobalError = wrappedErr;
+        }
+
+        if (typeof window.jailbreakSuccess === 'function' && !window.jailbreakSuccess.__wkWrapped) {
+            var origSucc = window.jailbreakSuccess;
+            var wrappedSucc = function (msg) {
+                recordLog('ok', 'exploit', 'jailbreakSuccess() triggered! ' + (msg || ''));
+                setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN v2.4b19.3 activated!', 'تم تشغيل GoldHEN v2.4b19.3 بنجاح!'), 'ok');
+                setTimeout(function () { checkJailbreakStatus(true); }, 1800);
+                return origSucc.apply(this, arguments);
+            };
+            wrappedSucc.__wkWrapped = true;
+            window.jailbreakSuccess = wrappedSucc;
+        }
+
+        // Watch #state text changes (e.g. 14.04 jb.js updates #state directly without calling window.log)
+        var stateEl = document.getElementById('state');
+        if (stateEl && typeof MutationObserver !== 'undefined' && !stateEl.__wkObserved) {
+            stateEl.__wkObserved = true;
+            var obs = new MutationObserver(function () {
+                var txt = stateEl.textContent || '';
+                var cls = stateEl.className || '';
+                var lvl = cls.indexOf('bad') !== -1 ? 'error' : (cls.indexOf('warn') !== -1 ? 'info' : 'info');
+                updateStageFromText(txt, lvl);
+                sendToServer(lvl, 'state', txt);
+            });
+            obs.observe(stateEl, { childList: true, characterData: true, subtree: true, attributes: true });
+        }
+
+        var consoleEl = document.getElementById('console');
+        if (consoleEl && typeof MutationObserver !== 'undefined' && !consoleEl.__wkObserved) {
+            consoleEl.__wkObserved = true;
+            var lastLen = 0;
+            var cObs = new MutationObserver(function () {
+                var txt = consoleEl.textContent || '';
+                if (txt.length > lastLen) {
+                    var delta = txt.slice(lastLen).trim();
+                    lastLen = txt.length;
+                    if (delta) {
+                        updateStageFromText(delta, levelFromColor('', delta));
+                        if (isLocalHost) {
+                            var linesDelta = delta.split('\n');
+                            sendToServer(levelFromColor('', delta), 'console', linesDelta[linesDelta.length - 1]);
+                        }
+                    }
+                }
+            });
+            cObs.observe(consoleEl, { childList: true, characterData: true, subtree: true });
+        }
+    }
+
+    function boot() {
+        mountUI();
+        installHooks();
+        checkJailbreakStatus(false);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+    window.addEventListener('load', function () {
+        installHooks();
+    });
+})();
