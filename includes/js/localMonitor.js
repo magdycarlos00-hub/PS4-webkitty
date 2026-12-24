@@ -142,12 +142,12 @@
         'body{background:radial-gradient(circle at 50% 14%,#1d1504 0%,#090b10 54%,#040508 100%) !important;color:#f8fafc !important;}',
         '#initial-screen{background:transparent !important;}',
         '#exploit-main-screen{background:transparent !important;}',
-        '#ps-logo{fill:#ffd000 !important;filter:drop-shadow(0 0 18px rgba(255,208,0,0.35));}',
-        '#ps-logo-container{background:radial-gradient(circle,rgba(255,208,0,0.12) 0%,rgba(12,14,20,0.85) 72%) !important;box-shadow:0 0 46px rgba(255,208,0,0.22),inset 0 0 24px rgba(245,158,11,0.14);border:1.5px solid rgba(255,208,0,0.42);}',
-        '#ps-logo-container:hover{box-shadow:0 0 64px rgba(255,208,0,0.45),inset 0 0 30px rgba(245,158,11,0.25);border-color:#ffd000;}',
+        '#ps-logo{fill:#ffd000 !important;}',
+        '#ps-logo-container{background:rgba(255,208,0,0.08) !important;box-shadow:0 0 42px rgba(255,208,0,0.22),inset 0 0 22px rgba(245,158,11,0.12);border:1.5px solid rgba(255,208,0,0.42);}',
+        '#ps-logo-container:hover{box-shadow:0 0 58px rgba(255,208,0,0.42),inset 0 0 26px rgba(245,158,11,0.22);border-color:#ffd000;}',
         '#choosejb-initial,#exploit-status-panel,#payloadsSection,#settings-popup > div,#about-popup > div{background:rgba(12,15,22,0.88) !important;border:1px solid rgba(255,208,0,0.28) !important;box-shadow:0 18px 44px rgba(0,0,0,0.58);border-radius:16px !important;}',
-        '#exploitRun{background:linear-gradient(135deg,#ca8a04,#ffd000) !important;color:#0a0c10 !important;font-weight:800 !important;border:1px solid #fde047 !important;box-shadow:0 6px 20px rgba(255,208,0,0.28);}',
-        '#exploitRun:hover{filter:brightness(1.06);}',
+        '#exploitRun{background:#eab308 !important;color:#0a0c10 !important;font-weight:800 !important;border:1px solid #fde047 !important;box-shadow:0 6px 20px rgba(255,208,0,0.28);}',
+        '#exploitRun:hover{background:#facc15 !important;}',
         '#wk-gh-badge{border-color:rgba(255,208,0,0.45) !important;background:linear-gradient(135deg,rgba(26,20,6,0.94),rgba(11,13,18,0.96)) !important;color:#ffd000 !important;box-shadow:0 8px 24px rgba(0,0,0,0.45) !important;}',
         'input[type="radio"]:checked{background:#ffd000 !important;border-color:#ffd000 !important;}',
         '::-webkit-scrollbar-thumb{background:#d97706 !important;}',
@@ -211,7 +211,9 @@
         '</button>';
 
     var svgPs =
-        '<img src="./includes/assets/icons/stinjector.png" style="width:44px;height:44px;object-fit:contain;border-radius:8px;" alt="ST" onerror="this.style.display=\'none\'">';
+        '<svg width="34" height="34" viewBox="0 0 32 32" fill="currentColor">' +
+        '<path d="M12.03 3v24.24l5.59 1.76V8.62c0-.92 0-1.59.64-1.34.88.25.96 1.17.96 2.09v8.14c3.27 1.68 5.83 0 5.83-4.36 0-4.45-1.52-6.46-5.91-8.05C16.82 4.26 14.42 3.5 12.03 3zm-1.1 17.78L3.49 23.45c-.96.34-1.92.84-2.8 1.51-1.2.84-.98 2.28 1.75 3.18 2.73.9 5.91 1.09 8.7.59v-2.85l-2.71.92c-1.04.34-2.08.42-3.12.17-.8-.25-.64-.76.32-1.18l5.52-2.01v-3z"/>' +
+        '</svg>';
     var svgCheck =
         '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
         '<polyline points="20 6 9 17 4 12"></polyline></svg>';
@@ -222,7 +224,7 @@
     var loaderWrap = document.createElement('div');
     loaderWrap.id = 'wk-loader-wrap';
     loaderWrap.innerHTML =
-        '<div class="wk-brand-tag"><img src="./includes/assets/icons/stinjector.png" style="width:14px;height:14px;object-fit:contain;border-radius:3px;" alt="">ST INJECTOR</div>' +
+        '<div class="wk-brand-tag">★ ST INJECTOR</div>' +
         '<div id="wk-ring-box" class="wk-ring-box">' +
         '  <div class="wk-ring-outer"></div>' +
         '  <div class="wk-ring-inner"></div>' +
