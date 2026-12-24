@@ -320,14 +320,16 @@
             t.indexOf('gadget bytes did not match') !== -1 ||
             t.indexOf('pivot failed') !== -1 ||
             t.indexOf('a base looks wrong') !== -1) {
-            setLoadingProgress(lastProgress || 35, tr('Stopped', 'توقف'), tr('Please retry or restart your PS4 and try again.', 'أعد المحاولة أو اعمل Restart للبلايستيشن وجرّب تاني.'), 'fail');
+            var errHint = String(raw || '').replace(/\s+/g, ' ').trim();
+            if (errHint.length > 90) errHint = errHint.slice(0, 90) + '...';
+            setLoadingProgress(lastProgress || 35, tr('Stopped', 'توقف'), (errHint ? errHint : tr('Please try again.', 'حاول مرة تانية.')), 'fail');
             return;
         }
         if (t.indexOf('step 2/') !== -1 || t.indexOf('h4.go') !== -1 || t.indexOf('launch') !== -1 || t.indexOf('map rwx') !== -1 || t.indexOf('byte read-back') !== -1 || t.indexOf('injecting') !== -1 || t.indexOf('stage 10:') !== -1) {
             var step4Label = getActivePayloadLabel();
             setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading ' + step4Label + '...', 'جاري تشغيل ' + step4Label + '...'));
         } else if (t.indexOf('step 1/') !== -1 || t.indexOf('stage 4:') !== -1 || t.indexOf('stage 5:') !== -1 || t.indexOf('stage 6:') !== -1 || t.indexOf('stage 7:') !== -1 || t.indexOf('stage 8:') !== -1 || t.indexOf('stage 9:') !== -1 || t.indexOf('repairing') !== -1 || t.indexOf('kernel patches') !== -1 || t.indexOf('kernel chain') !== -1) {
-            var shortStep = String(text || '').replace(/\s+/g, ' ').trim();
+            var shortStep = String(raw || '').replace(/\s+/g, ' ').trim();
             if (shortStep.length > 48) shortStep = shortStep.slice(0, 48) + '...';
             setLoadingProgress(76, tr('Step 3/4', 'الخطوة 3/4') + (shortStep ? ' • ' + shortStep : ''), tr('Applying system patches...', 'جاري تجهيز النظام...'));
         } else if (t.indexOf('racing') !== -1 || t.indexOf('leaking kernel') !== -1 || t.indexOf('stage 3:') !== -1 || t.indexOf('setting up the aio') !== -1 || t.indexOf('wiring the worker') !== -1 || t.indexOf('running the afunix') !== -1) {
