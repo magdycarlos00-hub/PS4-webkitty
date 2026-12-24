@@ -11,9 +11,43 @@
     var needsReboot = false;
     var detailsVisible = false;
     var lastConsoleLen = 0;
+    var activePayloadLabel = '';
     var pageName = (window.location.pathname || '/').split('/').pop() || 'index.html';
     var isLocalHost = /^(127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(window.location.hostname) || window.location.hostname === 'localhost';
     var isHttpsPage = window.location.protocol === 'https:';
+
+    function getActivePayloadLabel() {
+        var path = '';
+        var flavor = '';
+        var ghVer = '';
+        try { path = sessionStorage.getItem('payload_path') || ''; } catch (e) { }
+        try {
+            flavor = (typeof user !== 'undefined' && user.currentJbFlavor)
+                ? String(user.currentJbFlavor)
+                : (localStorage.getItem('jailbreakFlavor') || '');
+        } catch (e) { }
+        try { ghVer = localStorage.getItem('GHVer') || ''; } catch (e) { }
+
+        if (path) {
+            var low = path.toLowerCase();
+            if (low.indexOf('ps4hen') !== -1) return 'PS4HEN';
+            if (low.indexOf('nexhen') !== -1) return 'nexHEN';
+            if (low.indexOf('goldhen') !== -1) {
+                var m = path.match(/goldhen_([^/]+)\.bin/i);
+                return m ? ('GoldHEN ' + m[1]) : 'GoldHEN';
+            }
+            var base = path.split('/').pop().split('?')[0];
+            if (base) return base;
+        }
+        if (activePayloadLabel) return activePayloadLabel;
+        if (flavor === 'PS4HEN') return 'PS4HEN';
+        if (flavor === 'nexHEN') return 'nexHEN';
+        if (flavor === 'GoldHEN' || !flavor) {
+            var cleanVer = ghVer ? ghVer.replace(/^GH/i, '') : 'v2.4b19.3';
+            return 'GoldHEN ' + cleanVer;
+        }
+        return flavor;
+    }
 
     function isAr() {
         try { return (localStorage.getItem('language') || '') === 'ar'; } catch (e) { return false; }
@@ -186,7 +220,7 @@
         '  <div id="wk-ring-center" class="wk-ring-center">' + svgPs + '</div>' +
         '</div>' +
         '<div id="wk-load-title">' + tr('Activating Jailbreak...', 'جاري تفعيل الجيلبريك...') + '</div>' +
-        '<div id="wk-load-sub">' + tr('Please wait, preparing GoldHEN v2.4b19.3...', 'برجاء الانتظار، جاري التجهيز...') + '</div>' +
+        '<div id="wk-load-sub">' + tr('Please wait, preparing ' + getActivePayloadLabel() + '...', 'برجاء الانتظار، جاري التجهيز...') + '</div>' +
         '<div class="wk-prog-track"><div id="wk-prog-fill"></div></div>' +
         '<div id="wk-prog-meta"><span id="wk-prog-stage">' + tr('Initializing', 'البداية') + '</span><span id="wk-prog-pct">10%</span></div>' +
         '<div id="wk-loader-actions">' +
@@ -256,7 +290,8 @@
         var t = String(raw).toLowerCase();
 
         if (t.indexOf('already jailbroken') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('triggered!') !== -1 || t.indexOf('jb-done') !== -1 || t.indexOf('payload-running') !== -1 || t.indexOf('all done') !== -1) {
-            setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN active! Press the PS button to go Home.', 'GoldHEN شغّال! اضغط زرار PS للرجوع للشاشة الرئيسية.'), 'ok');
+            var doneLabel = getActivePayloadLabel();
+            setLoadingProgress(100, tr('Done', 'تم'), tr(doneLabel + ' active! Press the PS button to go Home.', doneLabel + ' شغّال! اضغط زرار PS للرجوع للشاشة الرئيسية.'), 'ok');
             return;
         }
         if (isFailed) return;
@@ -278,7 +313,8 @@
             return;
         }
         if (t.indexOf('step 2/') !== -1 || t.indexOf('h4.go') !== -1 || t.indexOf('launch') !== -1 || t.indexOf('map rwx') !== -1 || t.indexOf('byte read-back') !== -1 || t.indexOf('injecting') !== -1 || t.indexOf('stage 10:') !== -1) {
-            setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading GoldHEN v2.4b19.3...', 'جاري تشغيل GoldHEN v2.4b19.3...'));
+            var step4Label = getActivePayloadLabel();
+            setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading ' + step4Label + '...', 'جاري تشغيل ' + step4Label + '...'));
         } else if (t.indexOf('step 1/') !== -1 || t.indexOf('stage 4:') !== -1 || t.indexOf('stage 5:') !== -1 || t.indexOf('stage 6:') !== -1 || t.indexOf('stage 7:') !== -1 || t.indexOf('stage 8:') !== -1 || t.indexOf('stage 9:') !== -1 || t.indexOf('repairing') !== -1 || t.indexOf('kernel patches') !== -1 || t.indexOf('kernel chain') !== -1) {
             setLoadingProgress(76, tr('Step 3/4', 'الخطوة 3/4'), tr('Applying system patches...', 'جاري تجهيز النظام...'));
         } else if (t.indexOf('racing') !== -1 || t.indexOf('leaking kernel') !== -1 || t.indexOf('stage 3:') !== -1 || t.indexOf('setting up the aio') !== -1 || t.indexOf('wiring the worker') !== -1 || t.indexOf('running the afunix') !== -1) {
@@ -294,6 +330,8 @@
         needsReboot = false;
         lastProgress = 10;
         lastConsoleLen = 0;
+        activePayloadLabel = '';
+        activePayloadLabel = getActivePayloadLabel();
 
         var henSel = document.getElementById('henSelection');
         if (henSel) henSel.style.display = 'none';
@@ -405,7 +443,7 @@
             var lbl = document.getElementById('wk-status-label');
             if (pill && lbl) {
                 pill.className = 'wk-pill wk-no';
-                lbl.textContent = 'WebKitty • GoldHEN v2.4b19.3';
+                lbl.textContent = 'WebKitty • ' + getActivePayloadLabel();
             }
             return;
         }
@@ -485,8 +523,9 @@
         if (typeof window.jailbreakSuccess === 'function' && !window.jailbreakSuccess.__wkWrapped) {
             var origSucc = window.jailbreakSuccess;
             var wrappedSucc = function (msg) {
-                recordLog('ok', 'exploit', 'jailbreakSuccess() triggered! ' + (msg || ''));
-                setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN v2.4b19.3 activated!', 'تم تشغيل GoldHEN v2.4b19.3 بنجاح!'), 'ok');
+                var okLabel = getActivePayloadLabel();
+                recordLog('ok', 'exploit', 'jailbreakSuccess() triggered! (' + okLabel + ') ' + (msg || ''));
+                setLoadingProgress(100, tr('Done', 'تم'), tr(okLabel + ' activated!', 'تم تشغيل ' + okLabel + ' بنجاح!'), 'ok');
                 setTimeout(function () { checkJailbreakStatus(true); }, 1800);
                 return origSucc.apply(this, arguments);
             };
