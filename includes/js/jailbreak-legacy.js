@@ -222,7 +222,7 @@ function _badHoistJailbreak() {
           _context3.n = 12;
           break;
         case 11:
-          log("\nAn error occured during Kernel Exploit\nPlease restart console and try again...", "red");
+          log("\nTemporary exploit miss — tap Try Again (Retry) to reload and run again.", "orange");
           storage.session.remove('jailbreakNow');
         case 12:
           return _context3.a(2);

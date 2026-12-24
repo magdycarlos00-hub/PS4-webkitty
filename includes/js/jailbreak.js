@@ -146,7 +146,7 @@ async function badHoistJailbreak() {
     log("Implementation taken from Feyzee61");
     jailbreakSuccess();
   } else {
-    log("\nAn error occured during Kernel Exploit\nPlease restart console and try again...", "red");
+    log("\nTemporary exploit miss — tap Try Again (Retry) to reload and run again.", "orange");
     storage.session.remove('jailbreakNow');
   }
 }

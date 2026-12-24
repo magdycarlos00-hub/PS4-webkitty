@@ -93,23 +93,24 @@
     function isRebootRequiredText(t) {
         return /^reboot-required\b/m.test(t) ||
             t.indexOf('freed but not reclaimed') !== -1 ||
-            t.indexOf('reboot the console') !== -1 ||
             t.indexOf('double free achieved -- reboot') !== -1 ||
             t.indexOf('kernelview live -- reboot') !== -1 ||
-            t.indexOf('please restart console') !== -1 ||
-            t.indexOf('cold boot and retry') !== -1 ||
-            t.indexOf('cold boot between attempts') !== -1 ||
-            t.indexOf('cold boot) required') !== -1;
+            t.indexOf('two aliased pairs are live') !== -1 ||
+            t.indexOf('power the console off') !== -1;
     }
 
     function levelFromColor(color, text) {
         var c = (color || '').toLowerCase();
         var t = (text || '').toLowerCase();
         if (c.indexOf('red') !== -1 || c.indexOf('f87171') !== -1) {
+            // Treat "please restart console" from legacy catch handlers as retryable warn unless kernel corruption happened
+            if (t.indexOf('please restart console') !== -1 && !isRebootRequiredText(t)) {
+                return 'warn';
+            }
             return 'error';
         }
         // Only treat explicit fatal error lines as errors, never diagnostic counters like "fail=0" or "failed":[]
-        if (/^(?:stage-threw|step4d-failed|kpatch-threw|payload-threw|threw|auto-retry-giveup)\b/m.test(t) ||
+        if (/^(?:stage-threw|step4d-failed|kpatch-threw|payload-threw|threw)\b/m.test(t) ||
             t.indexOf('failed -- see log') !== -1 ||
             t.indexOf('no offsets for this firmware') !== -1 ||
             t.indexOf('no exploit for') !== -1 ||
@@ -135,55 +136,62 @@
         updateStageFromText(text, level);
     }
 
-    // ---- Styles (PS4 WebKit friendly CSS3) ----
+    // ---- Styles (Obsidian Black x Gold ST Injector Theme) ----
     var style = document.createElement('style');
     style.textContent = [
-        'body{background:radial-gradient(circle at 50% 18%,#111e3d 0%,#080d1a 55%,#050811 100%) !important;}',
+        'body{background:radial-gradient(circle at 50% 14%,#1d1504 0%,#090b10 54%,#040508 100%) !important;color:#f8fafc !important;}',
         '#initial-screen{background:transparent !important;}',
         '#exploit-main-screen{background:transparent !important;}',
-        '#ps-logo-container{box-shadow:0 0 40px rgba(37,99,235,0.22),inset 0 0 24px rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.28);}',
-        '#ps-logo-container:hover{box-shadow:0 0 55px rgba(59,130,246,0.42),inset 0 0 28px rgba(59,130,246,0.2);border-color:rgba(96,165,250,0.55);}',
-        '#choosejb-initial,#exploit-status-panel,#payloadsSection{background:rgba(15,23,42,0.78) !important;border:1px solid rgba(51,65,85,0.65);box-shadow:0 16px 40px rgba(0,0,0,0.45);border-radius:16px !important;}',
+        '#ps-logo{fill:#ffd000 !important;filter:drop-shadow(0 0 18px rgba(255,208,0,0.35));}',
+        '#ps-logo-container{background:radial-gradient(circle,rgba(255,208,0,0.12) 0%,rgba(12,14,20,0.85) 72%) !important;box-shadow:0 0 46px rgba(255,208,0,0.22),inset 0 0 24px rgba(245,158,11,0.14);border:1.5px solid rgba(255,208,0,0.42);}',
+        '#ps-logo-container:hover{box-shadow:0 0 64px rgba(255,208,0,0.45),inset 0 0 30px rgba(245,158,11,0.25);border-color:#ffd000;}',
+        '#choosejb-initial,#exploit-status-panel,#payloadsSection,#settings-popup > div,#about-popup > div{background:rgba(12,15,22,0.88) !important;border:1px solid rgba(255,208,0,0.28) !important;box-shadow:0 18px 44px rgba(0,0,0,0.58);border-radius:16px !important;}',
+        '#exploitRun{background:linear-gradient(135deg,#ca8a04,#ffd000) !important;color:#0a0c10 !important;font-weight:800 !important;border:1px solid #fde047 !important;box-shadow:0 6px 20px rgba(255,208,0,0.28);}',
+        '#exploitRun:hover{filter:brightness(1.06);}',
+        '#wk-gh-badge{border-color:rgba(255,208,0,0.45) !important;background:linear-gradient(135deg,rgba(26,20,6,0.94),rgba(11,13,18,0.96)) !important;color:#ffd000 !important;box-shadow:0 8px 24px rgba(0,0,0,0.45) !important;}',
+        'input[type="radio"]:checked{background:#ffd000 !important;border-color:#ffd000 !important;}',
+        '::-webkit-scrollbar-thumb{background:#d97706 !important;}',
         '#wk-mon-bar{position:fixed;top:16px;right:16px;z-index:99990;display:flex;align-items:center;gap:8px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;direction:ltr;}',
-        '.wk-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid rgba(51,65,85,0.85);background:rgba(15,23,42,0.88);color:#e2e8f0;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.35);transition:background .2s,border-color .2s;}',
-        '.wk-pill:hover{background:#1e293b;}',
-        '.wk-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#94a3b8;}',
+        '.wk-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid rgba(255,208,0,0.32);background:rgba(12,15,22,0.92);color:#fef3c7;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.45);transition:background .2s,border-color .2s;}',
+        '.wk-pill:hover{background:#181d29;border-color:rgba(255,208,0,0.65);}',
+        '.wk-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#eab308;}',
         '.wk-pill.wk-ok{border-color:#166534;background:rgba(5,46,22,0.92);color:#86efac;}',
         '.wk-pill.wk-ok .wk-dot{background:#22c55e;box-shadow:0 0 8px #22c55e;}',
-        '.wk-pill.wk-no{border-color:rgba(59,130,246,0.4);background:rgba(15,23,42,0.9);color:#cbd5e1;}',
-        '.wk-pill.wk-no .wk-dot{background:#3b82f6;}',
+        '.wk-pill.wk-no{border-color:rgba(255,208,0,0.42);background:rgba(13,16,24,0.92);color:#fde68a;}',
+        '.wk-pill.wk-no .wk-dot{background:#ffd000;box-shadow:0 0 8px rgba(255,208,0,0.6);}',
         '.wk-pill.wk-err{border-color:#7f1d1d;background:rgba(69,10,10,0.92);color:#fca5a5;}',
         '.wk-pill.wk-err .wk-dot{background:#ef4444;}',
 
         /* Clean Loading Card inside Exploit Panel */
         '#wk-loader-wrap{display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px 22px;margin:8px auto;width:100%;max-width:520px;flex:1 1 auto;}',
         '#wk-loader-wrap.active{display:flex;}',
-        '.wk-ring-box{position:relative;width:104px;height:104px;margin-bottom:22px;display:flex;align-items:center;justify-content:center;}',
-        '.wk-ring-outer{position:absolute;inset:0;border-radius:50%;border:4px solid rgba(59,130,246,0.16);border-top-color:#3b82f6;border-right-color:#60a5fa;-webkit-animation:wkSpin 1.05s linear infinite;animation:wkSpin 1.05s linear infinite;}',
-        '.wk-ring-inner{position:absolute;inset:12px;border-radius:50%;border:3px solid rgba(56,189,248,0.12);border-bottom-color:#38bdf8;-webkit-animation:wkSpinRev 1.5s linear infinite;animation:wkSpinRev 1.5s linear infinite;}',
+        '.wk-brand-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(255,208,0,0.12);border:1px solid rgba(255,208,0,0.35);color:#ffd000;font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:14px;}',
+        '.wk-ring-box{position:relative;width:108px;height:108px;margin-bottom:20px;display:flex;align-items:center;justify-content:center;}',
+        '.wk-ring-outer{position:absolute;inset:0;border-radius:50%;border:4px solid rgba(255,208,0,0.16);border-top-color:#ffd000;border-right-color:#fde047;-webkit-animation:wkSpin 1.05s linear infinite;animation:wkSpin 1.05s linear infinite;}',
+        '.wk-ring-inner{position:absolute;inset:12px;border-radius:50%;border:3px solid rgba(245,158,11,0.14);border-bottom-color:#f59e0b;-webkit-animation:wkSpinRev 1.5s linear infinite;animation:wkSpinRev 1.5s linear infinite;}',
         '.wk-ring-box.ok .wk-ring-outer,.wk-ring-box.ok .wk-ring-inner{border-color:#22c55e;-webkit-animation:none;animation:none;box-shadow:0 0 28px rgba(34,197,94,0.35);}',
         '.wk-ring-box.fail .wk-ring-outer,.wk-ring-box.fail .wk-ring-inner{border-color:#ef4444;-webkit-animation:none;animation:none;box-shadow:0 0 28px rgba(239,68,68,0.35);}',
-        '.wk-ring-center{width:46px;height:46px;display:flex;align-items:center;justify-content:center;color:#60a5fa;}',
+        '.wk-ring-center{width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:#ffd000;}',
         '.wk-ring-box.ok .wk-ring-center{color:#4ade80;}',
         '.wk-ring-box.fail .wk-ring-center{color:#f87171;}',
         '@-webkit-keyframes wkSpin{from{-webkit-transform:rotate(0deg)}to{-webkit-transform:rotate(360deg)}}',
         '@keyframes wkSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}',
         '@-webkit-keyframes wkSpinRev{from{-webkit-transform:rotate(360deg)}to{-webkit-transform:rotate(0deg)}}',
         '@keyframes wkSpinRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}',
-        '#wk-load-title{font-size:22px;font-weight:800;color:#f8fafc;margin-bottom:8px;letter-spacing:-0.01em;}',
-        '#wk-load-sub{font-size:14px;color:#94a3b8;margin-bottom:20px;min-height:22px;}',
-        '.wk-prog-track{width:100%;height:8px;border-radius:999px;background:rgba(30,41,59,0.9);overflow:hidden;border:1px solid rgba(51,65,85,0.6);}',
-        '#wk-prog-fill{height:100%;width:10%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#38bdf8);transition:width .35s ease,background .35s ease;}',
+        '#wk-load-title{font-size:22px;font-weight:800;color:#fefce8;margin-bottom:8px;letter-spacing:-0.01em;}',
+        '#wk-load-sub{font-size:14px;color:#cbd5e1;margin-bottom:20px;min-height:22px;}',
+        '.wk-prog-track{width:100%;height:8px;border-radius:999px;background:rgba(20,24,33,0.95);overflow:hidden;border:1px solid rgba(255,208,0,0.24);}',
+        '#wk-prog-fill{height:100%;width:10%;border-radius:999px;background:linear-gradient(90deg,#d97706,#ffd000,#fde047);transition:width .35s ease,background .35s ease;}',
         '#wk-prog-fill.ok{background:linear-gradient(90deg,#16a34a,#4ade80);}',
         '#wk-prog-fill.fail{background:linear-gradient(90deg,#dc2626,#f87171);}',
-        '#wk-prog-meta{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:#64748b;font-weight:600;}',
+        '#wk-prog-meta{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:#d6d3d1;font-weight:600;}',
         '#wk-loader-actions{display:none;gap:10px;margin-top:20px;flex-wrap:wrap;justify-content:center;}',
         '#wk-loader-actions.visible{display:flex;}',
-        '.wk-act-btn{padding:9px 18px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#f1f5f9;font-size:13px;font-weight:700;cursor:pointer;}',
-        '.wk-act-btn.primary{background:#2563eb;border-color:#3b82f6;color:#fff;}',
+        '.wk-act-btn{padding:10px 20px;border-radius:10px;border:1px solid rgba(255,208,0,0.28);background:#141821;color:#f8fafc;font-size:13px;font-weight:700;cursor:pointer;}',
+        '.wk-act-btn.primary{background:linear-gradient(135deg,#ca8a04,#ffd000);border-color:#fde047;color:#0a0c10;}',
         '.wk-act-btn:hover{opacity:0.92;}',
-        '#wk-toggle-log{margin-top:16px;background:transparent;border:none;color:#64748b;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px 8px;}',
-        '#wk-toggle-log:hover{color:#94a3b8;}',
+        '#wk-toggle-log{margin-top:16px;background:transparent;border:none;color:#94a3b8;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px 8px;}',
+        '#wk-toggle-log:hover{color:#fde68a;}',
         'body.wk-hide-raw #DebugConsole{display:none !important;}',
         'body.wk-hide-raw #state{display:none !important;}',
         'body.wk-hide-raw #successRate{display:none !important;}'
@@ -203,9 +211,7 @@
         '</button>';
 
     var svgPs =
-        '<svg width="34" height="34" viewBox="0 0 32 32" fill="currentColor">' +
-        '<path d="M12.03 3v24.24l5.59 1.76V8.62c0-.92 0-1.59.64-1.34.88.25.96 1.17.96 2.09v8.14c3.27 1.68 5.83 0 5.83-4.36 0-4.45-1.52-6.46-5.91-8.05C16.82 4.26 14.42 3.5 12.03 3zm-1.1 17.78L3.49 23.45c-.96.34-1.92.84-2.8 1.51-1.2.84-.98 2.28 1.75 3.18 2.73.9 5.91 1.09 8.7.59v-2.85l-2.71.92c-1.04.34-2.08.42-3.12.17-.8-.25-.64-.76.32-1.18l5.52-2.01v-3z"/>' +
-        '</svg>';
+        '<img src="./includes/assets/icons/stinjector.png" style="width:44px;height:44px;object-fit:contain;border-radius:8px;" alt="ST" onerror="this.style.display=\'none\'">';
     var svgCheck =
         '<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
         '<polyline points="20 6 9 17 4 12"></polyline></svg>';
@@ -216,12 +222,13 @@
     var loaderWrap = document.createElement('div');
     loaderWrap.id = 'wk-loader-wrap';
     loaderWrap.innerHTML =
+        '<div class="wk-brand-tag"><img src="./includes/assets/icons/stinjector.png" style="width:14px;height:14px;object-fit:contain;border-radius:3px;" alt="">ST INJECTOR</div>' +
         '<div id="wk-ring-box" class="wk-ring-box">' +
         '  <div class="wk-ring-outer"></div>' +
         '  <div class="wk-ring-inner"></div>' +
         '  <div id="wk-ring-center" class="wk-ring-center">' + svgPs + '</div>' +
         '</div>' +
-        '<div id="wk-load-title">' + tr('Activating Jailbreak...', 'جاري تفعيل الجيلبريك...') + '</div>' +
+        '<div id="wk-load-title">' + tr('Activating ' + getActivePayloadLabel() + '...', 'جاري تفعيل ' + getActivePayloadLabel() + '...') + '</div>' +
         '<div id="wk-load-sub">' + tr('Please wait, preparing ' + getActivePayloadLabel() + '...', 'برجاء الانتظار، جاري التجهيز...') + '</div>' +
         '<div class="wk-prog-track"><div id="wk-prog-fill"></div></div>' +
         '<div id="wk-prog-meta"><span id="wk-prog-stage">' + tr('Initializing', 'البداية') + '</span><span id="wk-prog-pct">10%</span></div>' +
@@ -397,7 +404,13 @@
         }
 
         var btnRetry = document.getElementById('wk-btn-retry');
-        if (btnRetry) btnRetry.onclick = function () { window.location.reload(); };
+        if (btnRetry) btnRetry.onclick = function () {
+            try {
+                sessionStorage.setItem('jailbreakNow', '1');
+                sessionStorage.setItem('autoJbRetry', '1');
+            } catch (e) { }
+            window.location.reload();
+        };
 
         var btnHome = document.getElementById('wk-btn-home');
         if (btnHome) btnHome.onclick = function () { window.location.href = (typeof mainPage !== 'undefined') ? mainPage : './'; };
