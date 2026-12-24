@@ -54,6 +54,18 @@
         } catch (e) { }
     }
 
+    function isRebootRequiredText(t) {
+        return /^reboot-required\b/m.test(t) ||
+            t.indexOf('freed but not reclaimed') !== -1 ||
+            t.indexOf('reboot the console') !== -1 ||
+            t.indexOf('double free achieved -- reboot') !== -1 ||
+            t.indexOf('kernelview live -- reboot') !== -1 ||
+            t.indexOf('please restart console') !== -1 ||
+            t.indexOf('cold boot and retry') !== -1 ||
+            t.indexOf('cold boot between attempts') !== -1 ||
+            t.indexOf('cold boot) required') !== -1;
+    }
+
     function levelFromColor(color, text) {
         var c = (color || '').toLowerCase();
         var t = (text || '').toLowerCase();
@@ -61,14 +73,11 @@
             return 'error';
         }
         // Only treat explicit fatal error lines as errors, never diagnostic counters like "fail=0" or "failed":[]
-        if (/^(?:stage-threw|step4d-failed|kpatch-threw|payload-threw|threw|auto-retry-giveup|reboot-required)\b/m.test(t) ||
+        if (/^(?:stage-threw|step4d-failed|kpatch-threw|payload-threw|threw|auto-retry-giveup)\b/m.test(t) ||
             t.indexOf('failed -- see log') !== -1 ||
-            t.indexOf('freed but not reclaimed') !== -1 ||
-            t.indexOf('reboot the console') !== -1 ||
             t.indexOf('no offsets for this firmware') !== -1 ||
             t.indexOf('no exploit for') !== -1 ||
-            t.indexOf('cold boot and retry') !== -1 ||
-            t.indexOf('cold boot) required') !== -1) {
+            isRebootRequiredText(t)) {
             return 'error';
         }
         if (c.indexOf('orange') !== -1 || c.indexOf('yellow') !== -1 || t.indexOf('auto-retry') !== -1) {
@@ -187,9 +196,10 @@
         '<button id="wk-toggle-log" type="button">' + tr('Show technical details', 'عرض التفاصيل التقنية') + '</button>';
 
     function setLoadingProgress(pct, stageText, subText, mode) {
-        // Lock terminal state so subsequent log updates never flip X <-> spinner
+        // Lock terminal state so subsequent log updates never flip X <-> spinner,
+        // while still allowing an actual success ('ok') to clear an earlier false fail.
         if (isSuccess && mode !== 'ok') return;
-        if (isFailed && mode !== 'fail') return;
+        if (isFailed && mode !== 'fail' && mode !== 'ok') return;
 
         var fill = document.getElementById('wk-prog-fill');
         var pctEl = document.getElementById('wk-prog-pct');
@@ -204,6 +214,8 @@
         if (mode === 'ok') {
             lastProgress = 100;
             isSuccess = true;
+            isFailed = false;
+            needsReboot = false;
         } else if (mode === 'fail') {
             isFailed = true;
         } else if (pct > lastProgress) {
@@ -240,14 +252,15 @@
     }
 
     function updateStageFromText(raw, level) {
-        if (!raw || isSuccess || isFailed) return;
+        if (!raw || isSuccess) return;
         var t = String(raw).toLowerCase();
 
         if (t.indexOf('already jailbroken') !== -1 || t.indexOf('jailbreak successful') !== -1 || t.indexOf('triggered!') !== -1 || t.indexOf('jb-done') !== -1 || t.indexOf('payload-running') !== -1 || t.indexOf('all done') !== -1) {
             setLoadingProgress(100, tr('Done', 'تم'), tr('GoldHEN active! Press the PS button to go Home.', 'GoldHEN شغّال! اضغط زرار PS للرجوع للشاشة الرئيسية.'), 'ok');
             return;
         }
-        if (t.indexOf('reboot') !== -1 || t.indexOf('cold boot') !== -1 || t.indexOf('freed but not reclaimed') !== -1 || t.indexOf('already ran') !== -1) {
+        if (isFailed) return;
+        if (isRebootRequiredText(t)) {
             needsReboot = true;
             setLoadingProgress(lastProgress || 40, tr('Restart Required', 'محتاج ريستارت'), tr('Turn off/Restart your PS4 completely and try again.', 'اعمل Restart كامل للبلايستيشن وجرّب من الأول.'), 'fail');
             return;
