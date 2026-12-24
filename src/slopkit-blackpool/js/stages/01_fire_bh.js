@@ -3807,50 +3807,7 @@
               // pools had just been closed. At THIS point the engine is
               // demonstrably alive: the kexec stage mapped 10 kernel pages
               // with it two steps ago.
-              // Note all keep fds, pre-drain non-keep pools (without closing yet),
-              // and note any stalled pools or non-zero gpool fds BEFORE srRun so
-              // f_count pinning covers every unclosed fd while gpool/reaim is alive.
               for (var srk = 0; srk < keep.length; srk++) srNote(keep[srk]);
-              var preTd = {};
-              try {
-                for (var pt3 = 0; pt3 < pools.length; pt3++) {
-                  var pfd = pools[pt3], pKeep = false;
-                  for (var pkk = 0; pkk < keep.length; pkk++) {
-                    if (keep[pkk] === pfd) { pKeep = true; break; }
-                  }
-                  if (pKeep) continue;
-                  var pprev = null, pguard = 0, pstalled = false, psteps = [];
-                  while (pguard++ < 8) {
-                    var pc = ("" + cnt(pfd)).split(",");
-                    if (pc.length !== 4) { pstalled = true; break; }
-                    var psfree = (parseInt(pc[0],16)|0) + (parseInt(pc[1],16)|0);
-                    if (psfree === 0) break;
-                    if (pprev !== null && psfree >= pprev) {
-                      pstalled = true;
-                      psteps.push("stalled at " + psfree);
-                      break;
-                    }
-                    pprev = psfree;
-                    CK("DRAIN", "fd" + pfd + " free sum " + psfree + ", borrowing one");
-                    var pmd = callAddr(WANT[477].addr, 0, 0x200000, PROT, SHR, pfd, 0);
-                    if ((pmd.lo|0) === -1) {
-                      pstalled = true;
-                      psteps.push("mmap failed errno " + E());
-                      break;
-                    }
-                    psteps.push(hx(pmd.hi, pmd.lo) + " -> " + cnt(pfd));
-                  }
-                  var paf = cnt(pfd);
-                  preTd[pfd] = { af: paf, stalled: pstalled, steps: psteps };
-                  if (!sum0(paf)) srNote(pfd);
-                }
-                if (typeof gpool !== "undefined") {
-                  for (var pni = 0; pni < gpool.length; pni++) {
-                    var pnfd = gpool[pni];
-                    if (!sum0(cnt(pnfd))) srNote(pnfd);
-                  }
-                }
-              } catch (preEx) { CK("PRE-TD-EXC", "" + preEx); }
               srRun(srLeft, "post-kexec");
               if (sr.SAFE === true) {
                 if (RA.KXW) RA.KXW.JLE = true;

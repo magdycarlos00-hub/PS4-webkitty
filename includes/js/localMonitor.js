@@ -327,7 +327,9 @@
             var step4Label = getActivePayloadLabel();
             setLoadingProgress(90, tr('Step 4/4', 'الخطوة 4/4'), tr('Loading ' + step4Label + '...', 'جاري تشغيل ' + step4Label + '...'));
         } else if (t.indexOf('step 1/') !== -1 || t.indexOf('stage 4:') !== -1 || t.indexOf('stage 5:') !== -1 || t.indexOf('stage 6:') !== -1 || t.indexOf('stage 7:') !== -1 || t.indexOf('stage 8:') !== -1 || t.indexOf('stage 9:') !== -1 || t.indexOf('repairing') !== -1 || t.indexOf('kernel patches') !== -1 || t.indexOf('kernel chain') !== -1) {
-            setLoadingProgress(76, tr('Step 3/4', 'الخطوة 3/4'), tr('Applying system patches...', 'جاري تجهيز النظام...'));
+            var shortStep = String(text || '').replace(/\s+/g, ' ').trim();
+            if (shortStep.length > 48) shortStep = shortStep.slice(0, 48) + '...';
+            setLoadingProgress(76, tr('Step 3/4', 'الخطوة 3/4') + (shortStep ? ' • ' + shortStep : ''), tr('Applying system patches...', 'جاري تجهيز النظام...'));
         } else if (t.indexOf('racing') !== -1 || t.indexOf('leaking kernel') !== -1 || t.indexOf('stage 3:') !== -1 || t.indexOf('setting up the aio') !== -1 || t.indexOf('wiring the worker') !== -1 || t.indexOf('running the afunix') !== -1) {
             setLoadingProgress(52, tr('Step 2/4', 'الخطوة 2/4'), tr('Preparing kernel stage...', 'جاري تهيئة المرحلة التانية...'));
         } else if (t.indexOf('running the primitive') !== -1 || t.indexOf('scanning libkernel') !== -1 || t.indexOf('loading slopkit') !== -1 || t.indexOf('loading raw-game') !== -1 || t.indexOf('loading psfree') !== -1) {
