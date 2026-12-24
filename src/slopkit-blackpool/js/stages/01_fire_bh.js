@@ -3303,7 +3303,7 @@
               (function kexecStage(){
               RA.KX = { step: "start", ok: false, rows: [] };
               try {
-                var KX_SITES = [[1168, "ffffffff", "00000000"], [1205, "7213", "eb00"], [1209, "750f", "eb00"], [1218, "7269", "eb69"], [2765, "7617", "eb17"], [1799828, "0f84c0000000", "90e9c0000000"], [1801171, "0f850b020000", "eb040b020000"], [1801187, "0f84fb010000", "eb04fb010000"], [1801219, "0f8481010000", "90e981010000"], [1801288, "0f8239010000", "90e939010000"], [2076234, "33", "37"], [2076237, "33", "37"], [2873869, "7617", "eb17"], [2873937, "761b", "eb1b"], [2874061, "7617", "eb17"], [2874129, "761b", "eb1b"], [2874557, "7617", "eb17"], [2875757, "7617", "eb17"], [2875965, "7617", "eb17"], [3132972, "0f85ad070000", "eb04ad070000"], [3744422, "742a", "eb2a"], [3925760, "554889e5", "4831c0c3"], [6458052, "7407", "eb00"], [6460335, "7541", "eb00"], [4357616, "0f8e2d010000", "90e92d010000"], [17837440, "00000000", "02000000"], [17837448, null, null], [17837484, "04000000", "01000000"]];
+                var KX_SITES = [[1168, "ffffffff", "00000000"], [1205, "7213", "eb00"], [1209, "750f", "eb00"], [1218, "7269", "eb69"], [2765, "7617", "eb17"], [1799828, "0f84c0000000", "90e9c0000000"], [1801171, "0f850b020000", "eb040b020000"], [1801187, "0f84fb010000", "eb04fb010000"], [1801219, "0f8481010000", "90e981010000"], [1801288, "0f8239010000", "90e939010000"], [2076234, "33", "37"], [2076237, "33", "37"], [2873869, "7617", "eb17"], [2873937, "761b", "eb1b"], [2874061, "7617", "eb17"], [2874129, "761b", "eb1b"], [2874557, "7617", "eb17"], [2875757, "7617", "eb17"], [2875965, "7617", "eb17"], [3132972, "0f85ad070000", "eb04ad070000"], [3744422, "742a", "eb2a"], [3925760, "554889e5", "4831c0c3"], [6458052, "7407", "eb00"], [6460335, "7541", "eb00"], [17837440, "00000000", "02000000"], [17837448, null, null], [17837484, "04000000", "01000000"]];
                 var KX_INV = [[0x1c0,"0f01f86548892425"],
                               [0x1c8,"a8020000"],[0x170a56,"ff26"]];
                 // ---- 0. WHERE IS THE KERNEL IMAGE THIS BOOT? --
@@ -3577,22 +3577,15 @@
                      + " patch sites ALREADY hold patched bytes"
                      + (RA.KX.sy_call_now ? (" (sysent[11].sy_call=" + RA.KX.sy_call_now + ")") : "")
                      + " -- kernel was patched earlier on this boot; no write needed");
-                  // The patched site set includes the .text jle->jmp at
-                  // rva 0x427df0 (4357616), verified here to hold
-                  // 90e92d010000.  That IS the safe-exit the KXW branch
-                  // arms.  Report it now so the safe-exit gate and H4.go
-                  // do not depend on the write path running again.
-                  sr.VERDICT = "SAFE-TO-DIE"; sr.SAFE = true;
-                  sr.method = "jle -> jmp at .text rva 0x427df0 (already patched on this boot)";
-                  try { window.__SR_SAFE = true; window.__SR = sr; }
-                  catch (e8) { }
-                  CK("SR-TEXT", "82627df0 ALREADY reads 90e92d010000 ("
-                     + alreadyPatched + "/" + patchTotal + " sites patched) "
-                     + "-- the blockpool destructor's DMEM release walk stays "
-                     + "unreachable; the safe-exit is in place from the "
-                     + "earlier patch on this boot.");
+                  // Leave 0x427df0 out of the assumed safe-release shortcut so
+                  // srRun pins only this process's unclosed blockpool fds.
+                  var jpp = kxPhysOf(4357616);
+                  if (jpp >= 0) {
+                    var JB = kxBase(jpp);
+                    RA._jleAlreadyPatched = (rdB(JB.bs, JB.o, 6) === "90e92d010000");
+                  }
                   RA.KXW = { rows: [], ok: true, alreadly: true,
-                             JLE: true, sy_call: RA.KX.sy_call_now || null,
+                             JLE: false, sy_call: RA.KX.sy_call_now || null,
                              after_evict: { ok: alreadyPatched, bad: 0,
                                             sy_call: true, detail: [] } };
                 }
@@ -3772,49 +3765,32 @@
                      + (vbad ? ("  ||  " + vtxt.join("  |  ")) : ""));
                   out.KXSELF = { kpb: KX_KPB, txt: KX_TXT >>> 0 };
                   CK("KXW5-VERDICT", RA.KXW.ok
-                     ? ("KERNEL PATCHED: 25 text sites + sysent[11] "
+                     ? ("KERNEL PATCHED: " + (KX_SITES.length - 3) + " text sites + sysent[11] "
                         + "(sy_call = kbase+0x170a56 = "
                         + hx(0xffffffff, kexLo)
                         + ", narg 2, thrcnt 1). syscall 11 is armed "
                         + "and was NOT called from here.")
                      : "INCOMPLETE -- see KXW4; do not call syscall 11.");
-                  // ================================================
-                  // THE EXIT PANIC IS FIXED HERE, IN ONE BRANCH.
-                  //
-                  //   82627de6  mov  eax,[r13+4Ch]      ; freeB
-                  //   82627dea  add  eax,[r13+48h]      ; + freeA
-                  //   82627dee  test eax,eax
-                  //   82627df0  jle  82627F23           ; <- THIS
-                  //
-                  // Taking it unconditionally skips the DMEM release
-                  // walk -- 82478320 returning 2 is what panics
-                  // "failed to free DMEM: %d" at 823107F0. Nothing
-                  // else is skipped: 82627F23 onward is the complete
-                  // normal teardown -- mtx_lock (vm_blockpool.c:546),
-                  // LIST_REMOVE with both sanity checks,
-                  // dec dword_FFFFFFFF844CD270[idx], mtx_unlock, and
-                  // free(pool, 83C77CC0). It is exactly the path pool
-                  // W already took when it closed cleanly at 0,0.
-                  // ================================================
-                  if (RA.KXW.JLE === true) {
-                    sr.VERDICT = "SAFE-TO-DIE"; sr.SAFE = true;
-                    sr.method = "jle -> jmp at .text rva 0x427df0";
-                    try { window.__SR_SAFE = true; window.__SR = sr; }
-                    catch (e9) { }
-                    CK("SR-TEXT", "82627df0 now reads 90e92d010000 and it "
-                       + "verified after the eviction. The blockpool "
-                       + "destructor's DMEM release walk is unreachable "
-                       + "for EVERY pool in the system, so no process "
-                       + "exit can panic. The jump target is unchanged "
-                       + "(82627F23), so the unlink, the "
-                       + "dword_FFFFFFFF844CD270[idx] decrement, the "
-                       + "mtx_unlock and the free(pool) all still run. "
-                       + "Cost: DMEM blocks leak until reboot.");
-                  } else {
-                    CK("SR-TEXT", "the jle->jmp patch did NOT verify (JLE="
-                       + RA.KXW.JLE + ") -- falling back to pinning "
-                       + "f_count on each pool that is still open.");
-                  }
+                  // Keep .text rva 0x427df0 STOCK so games free DMEM normally on
+                  // exit (avoiding global DMEM leak / CE-34878-0 on 2nd launch).
+                  // Arm a fallback closure that patches 0x427df0 ONLY if srRun
+                  // fails to pin every open blockpool fd before teardown.
+                  RA._patchJleFallback = function(){
+                    var fj = wrSite(4357616, "90e92d010000", "jle_fallback");
+                    RA.KXW.rows.push(fj);
+                    try {
+                      var KEV2 = alloc(8 * 1024 * 1024);
+                      var kv2 = KEV2.u8, ks2 = 0;
+                      for (var ki2 = 0; ki2 < kv2.length; ki2 += 64) ks2 += kv2[ki2];
+                      for (var kj2 = 0; kj2 < kv2.length; kj2 += 64) kv2[kj2] = 1;
+                    } catch (eFb) { }
+                    var fpp = kxPhysOf(4357616);
+                    if (fpp >= 0) {
+                      var FB = kxBase(fpp);
+                      RA.KXW.JLE = (rdB(FB.bs, FB.o, 6) === "90e92d010000");
+                    }
+                    return !!RA.KXW.JLE;
+                  };
                 }
               } catch (kxE) {
                 RA.KX.EXC = "" + kxE;
@@ -3831,8 +3807,73 @@
               // pools had just been closed. At THIS point the engine is
               // demonstrably alive: the kexec stage mapped 10 kernel pages
               // with it two steps ago.
+              // Note all keep fds, pre-drain non-keep pools (without closing yet),
+              // and note any stalled pools or non-zero gpool fds BEFORE srRun so
+              // f_count pinning covers every unclosed fd while gpool/reaim is alive.
               for (var srk = 0; srk < keep.length; srk++) srNote(keep[srk]);
+              var preTd = {};
+              try {
+                for (var pt3 = 0; pt3 < pools.length; pt3++) {
+                  var pfd = pools[pt3], pKeep = false;
+                  for (var pkk = 0; pkk < keep.length; pkk++) {
+                    if (keep[pkk] === pfd) { pKeep = true; break; }
+                  }
+                  if (pKeep) continue;
+                  var pprev = null, pguard = 0, pstalled = false, psteps = [];
+                  while (pguard++ < 8) {
+                    var pc = ("" + cnt(pfd)).split(",");
+                    if (pc.length !== 4) { pstalled = true; break; }
+                    var psfree = (parseInt(pc[0],16)|0) + (parseInt(pc[1],16)|0);
+                    if (psfree === 0) break;
+                    if (pprev !== null && psfree >= pprev) {
+                      pstalled = true;
+                      psteps.push("stalled at " + psfree);
+                      break;
+                    }
+                    pprev = psfree;
+                    CK("DRAIN", "fd" + pfd + " free sum " + psfree + ", borrowing one");
+                    var pmd = callAddr(WANT[477].addr, 0, 0x200000, PROT, SHR, pfd, 0);
+                    if ((pmd.lo|0) === -1) {
+                      pstalled = true;
+                      psteps.push("mmap failed errno " + E());
+                      break;
+                    }
+                    psteps.push(hx(pmd.hi, pmd.lo) + " -> " + cnt(pfd));
+                  }
+                  var paf = cnt(pfd);
+                  preTd[pfd] = { af: paf, stalled: pstalled, steps: psteps };
+                  if (!sum0(paf)) srNote(pfd);
+                }
+                if (typeof gpool !== "undefined") {
+                  for (var pni = 0; pni < gpool.length; pni++) {
+                    var pnfd = gpool[pni];
+                    if (!sum0(cnt(pnfd))) srNote(pnfd);
+                  }
+                }
+              } catch (preEx) { CK("PRE-TD-EXC", "" + preEx); }
               srRun(srLeft, "post-kexec");
+              if (sr.SAFE === true) {
+                if (RA.KXW) RA.KXW.JLE = true;
+                CK("SR-TEXT", "0x427df0 left STOCK (per-fd f_count pinning verified by "
+                   + sr.method + ") -- games free DMEM normally on exit.");
+              } else {
+                var jleOk = false;
+                if (typeof RA._patchJleFallback === "function") {
+                  jleOk = RA._patchJleFallback();
+                } else if (RA._jleAlreadyPatched) {
+                  jleOk = true;
+                  if (RA.KXW) RA.KXW.JLE = true;
+                }
+                if (jleOk) {
+                  sr.VERDICT = "SAFE-TO-DIE";
+                  sr.SAFE = true;
+                  sr.method = "jle -> jmp at .text rva 0x427df0 (fallback)";
+                  try { window.__SR_SAFE = true; window.__SR = sr; } catch (eFb2) { }
+                  CK("SR-TEXT", "srRun incomplete; armed 0x427df0 jle->jmp fallback.");
+                } else {
+                  CK("SR-TEXT", "srRun incomplete and 0x427df0 left stock; exit NOT safe.");
+                }
+              }
               RA.summary = { dmap_hi: RA.DMAP_HI, mypid: RA.MYPID,
                              procs: RA.procs.length,
                              bfs_rounds: RA.bfs.length,
@@ -3914,39 +3955,36 @@
       for (var kk = 0; kk < keep.length; kk++) if (keep[kk] === fd) isKeep = true;
       if (isKeep) { td.kept.push("fd" + fd + " OPEN on purpose (" + cnt(fd) + ")");
         srNote(fd); continue; }
-      // A pool that issued or received an OOB write ends with a phantom free
-      // count and no matching bit. Draining it to 0 lets 82627DA0 skip its
-      // release loop -- but the drain itself goes through the borrow arm
-      // 8262C361, and once the real bits are gone that arm can only hand back
-      // a BOGUS block, whose 654 PTE is exactly the gbase_gvmsw_invalidate_tlb
-      // vmid:-1 condition the UART caught. Fire L measured A going
-      // "3,0,0,0" -> mmap -> "2,0,0,1", i.e. every A mmap is a borrow.
-      // So: drain only while the count is actually DECREASING, and if it ever
-      // stalls, stop and leave the pool OPEN rather than map a bogus block or
-      // hand a desynchronized bitmap to the destructor.
-      var prev = null, guard = 0, stalled = false, steps = [];
-      while (guard++ < 8) {
-        var c = ("" + cnt(fd)).split(",");
-        if (c.length !== 4) { stalled = true; break; }
-        var sfree = (parseInt(c[0],16)|0) + (parseInt(c[1],16)|0);
-        if (sfree === 0) break;
-        if (prev !== null && sfree >= prev) { stalled = true;
-          steps.push("stalled at " + sfree); break; }
-        prev = sfree;
-        CK("DRAIN", "fd" + fd + " free sum " + sfree + ", borrowing one");
-        var md = callAddr(WANT[477].addr, 0, 0x200000, PROT, SHR, fd, 0);
-        if ((md.lo|0) === -1) { stalled = true;
-          steps.push("mmap failed errno " + E()); break; }
-        steps.push(hx(md.hi, md.lo) + " -> " + cnt(fd));
+      var af, stalled = false, steps = [];
+      if (typeof preTd !== "undefined" && preTd[fd]) {
+        af = preTd[fd].af;
+        stalled = preTd[fd].stalled;
+        steps = preTd[fd].steps;
+      } else {
+        var prev = null, guard = 0;
+        while (guard++ < 8) {
+          var c = ("" + cnt(fd)).split(",");
+          if (c.length !== 4) { stalled = true; break; }
+          var sfree = (parseInt(c[0],16)|0) + (parseInt(c[1],16)|0);
+          if (sfree === 0) break;
+          if (prev !== null && sfree >= prev) { stalled = true;
+            steps.push("stalled at " + sfree); break; }
+          prev = sfree;
+          CK("DRAIN", "fd" + fd + " free sum " + sfree + ", borrowing one");
+          var md = callAddr(WANT[477].addr, 0, 0x200000, PROT, SHR, fd, 0);
+          if ((md.lo|0) === -1) { stalled = true;
+            steps.push("mmap failed errno " + E()); break; }
+          steps.push(hx(md.hi, md.lo) + " -> " + cnt(fd));
+        }
+        af = cnt(fd);
       }
-      var af = cnt(fd);
-      if (!sum0(af)) {
+      if (!sum0(af) || (sr.done && sr.done["f" + fd])) {
         td.failures.push("fd" + fd + " LEFT OPEN, counters " + af
           + (stalled ? " (drain stalled: " + steps.join(" | ") + ")" : ""));
-        td.kept.push("fd" + fd + " left open because the drain stalled at " + af);
+        td.kept.push("fd" + fd + " left open (" + af + ")");
         srNote(fd);
         CK("NO-CLOSE", "fd" + fd + " left open, " + af
-           + " -- closing it would run 82627DA0 on an empty bitmap");
+           + " -- pinned or non-empty bitmap");
         continue;
       }
       CK("CLOSE", "fd" + fd + " drained to " + af + ", closing");
@@ -3963,7 +4001,7 @@
       CK("NB-CLOSE", "closing " + gpool.length + " neighbourhood pools, reverse");
       for (var n1 = gpool.length - 1; n1 >= 0; n1--) {
         var nfd = gpool[n1], nc = cnt(nfd);
-        if (!sum0(nc)) {
+        if (!sum0(nc) || (sr.done && sr.done["f" + nfd])) {
           td.nb_skipped.push("fd" + nfd + " LEFT OPEN, counters " + nc);
           srNote(nfd);
           continue;
